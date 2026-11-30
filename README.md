@@ -9,7 +9,7 @@
 - **5-Minute Draw & Under 0.5 Goals Terminal**: Evaluates slow-start leagues under Betwinner 00:00–04:59 & 00:00–09:59 rules with odds floor ≥ 1.10, early-goal < 10%, and H2H shields.
 - **Bookmaker Losing-Odds Detector & Counter-Trap Terminal**: Live 1/X/2 Overround %, Vig-Free probabilities, RLM drift detection, and counter-trap tips.
 - **Win / Loss History & Settlement Ledger**: Auto-grades finished fixtures into `WON` / `LOST`, groups by date with Day Net units (100u flat stake), and supports quick FT settlement for custom/imported matches.
-- **SportMonks Football API v3 Proxy & Bulk Importer**: Built-in Express backend proxy (`/api/sportmonks/fixtures`) avoids browser CORS issues when syncing live fixtures using your SportMonks token, plus bulk Betwinner/Football.com text import.
+- **100% Autonomous Real-Time Live Feed**: Zero API keys required — continuously syncs real-time ESPN soccer scoreboards (scores, clocks, logos, 5-game form, live odds) every 30s via Server-Sent Events locally and Vercel Functions in the cloud.
 
 ## Running the App
 - **One-click Windows launch**: Double-click `Launch-APEX-21-Engine.bat`

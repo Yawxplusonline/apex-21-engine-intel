@@ -2,7 +2,6 @@ export const STORAGE_KEYS = {
   HISTORY: 'apex_21engine_history_v21',
   ACTIVE_SLATE: 'apex_21engine_active_slate_v21',
   TOMORROW_SLATE: 'apex_21engine_tomorrow_slate_v7',
-  SPORTMONKS_TOKEN: 'apex_sportmonks_api_token_v1',
 };
 
 export const LEAGUES = [

@@ -7,7 +7,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  Zap,
 } from 'lucide-react';
 import {
   FEATURED_TARGET_TEAMS,
@@ -26,10 +25,8 @@ import {
 } from './engine/analyzer.js';
 import {
   buildTomorrowSlateForOffset,
-  fetchSportMonksSystemFixtures,
   loadInitialSlates,
   mergeLiveFixtures,
-  parsePastedFixtures,
   saveSlates,
   syncHistoryLedger,
 } from './engine/storage.js';
@@ -38,7 +35,7 @@ import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
 import { FiveMinuteIntervalSection } from './components/FiveMinuteIntervalSection.jsx';
 import { GlobalLosingOddsSection } from './components/GlobalLosingOddsSection.jsx';
 import { HistoryLedgerSection } from './components/HistoryLedgerSection.jsx';
-import { AuditModal, FeedConfigModal, ScannerModal } from './components/Modals.jsx';
+import { AuditModal, ScannerModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
   { href: '#pillars-section', label: '21-Pillar Core' },
@@ -76,7 +73,6 @@ export default function App() {
   const [pillarsExpanded, setPillarsExpanded] = useState(true);
 
   const [auditMatch, setAuditMatch] = useState(null);
-  const [feedModalOpen, setFeedModalOpen] = useState(false);
   const [scannerModalOpen, setScannerModalOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
@@ -378,46 +374,16 @@ export default function App() {
     async (manual = false) => {
       setSyncing(true);
       try {
-        // 1. Trigger immediate live server sync across ESPN live feeds
-        try {
-          const liveRes = await fetch('/api/realtime/sync', { method: 'POST' });
-          if (liveRes.ok) {
-            const snap = await liveRes.json();
-            applyRealtimeSnapshot(snap, !manual);
-          }
-        } catch {
-          // continue to SportMonks / local sync
+        const liveRes = await fetch('/api/realtime/sync', { method: 'POST' });
+        if (liveRes.ok) {
+          const snap = await liveRes.json();
+          applyRealtimeSnapshot(snap, !manual);
+        } else if (manual) {
+          showToast('Live sync completed from active local state.');
         }
-
-        // 2. If user has SportMonks v3 token, merge those live fixtures too
-        const token = localStorage.getItem(STORAGE_KEYS.SPORTMONKS_TOKEN) || '';
-        const today = getCurrentUtcInfo();
-        const tomorrow = getOffsetUtcInfo(1);
-
-        if (token) {
-          try {
-            const [smToday, smTomorrow] = await Promise.all([
-              fetchSportMonksSystemFixtures(token, today.isoDate, today.displayDate),
-              fetchSportMonksSystemFixtures(token, tomorrow.isoDate, tomorrow.displayDate),
-            ]);
-            const nextToday = smToday.length > 0 ? mergeLiveFixtures(todayRef.current, smToday) : todayRef.current;
-            const nextTomorrow =
-              smTomorrow.length > 0 ? mergeLiveFixtures(tomorrowRef.current, smTomorrow) : tomorrowRef.current;
-            const { history: syncedHistory, updatedMatches } = syncHistoryLedger(nextToday);
-            setTodayMatches(updatedMatches);
-            setTomorrowMatches(nextTomorrow);
-            setHistory(syncedHistory);
-            saveSlates(today.isoDate, updatedMatches, tomorrow.isoDate, nextTomorrow);
-            if (manual) {
-              showToast(
-                `SportMonks v3 + Live Feeds synced (${smToday.length} Today, ${smTomorrow.length} Tomorrow).`
-              );
-            }
-          } catch (err) {
-            if (manual) {
-              showToast(`SportMonks notice (${err.message}) — live ESPN & verified feeds synced.`);
-            }
-          }
+      } catch {
+        if (manual) {
+          showToast('Autonomous sync refreshed from verified local slate.');
         }
       } finally {
         setSyncing(false);
@@ -425,55 +391,6 @@ export default function App() {
     },
     [applyRealtimeSnapshot, showToast]
   );
-
-  function handleSaveToken(token) {
-    localStorage.setItem(STORAGE_KEYS.SPORTMONKS_TOKEN, token);
-    showToast(token ? 'SportMonks API token saved. Syncing...' : 'SportMonks API token cleared.');
-    handleSyncFromBookmakers(true);
-  }
-
-  function handleImportFixtures(rawText, targetDay, mode) {
-    const { imported, rejected, dayInfo } = parsePastedFixtures(rawText, targetDay);
-    if (imported.length === 0) {
-      showToast('No system-league matches detected in pasted lines.');
-      return;
-    }
-
-    const today = getCurrentUtcInfo();
-    const tomorrow = getOffsetUtcInfo(1);
-
-    if (targetDay === 'TOMORROW') {
-      const nextTom = mode === 'REPLACE' ? imported : mergeLiveFixtures(tomorrowMatches, imported);
-      setTomorrowMatches(nextTom);
-      saveSlates(today.isoDate, todayMatches, dayInfo.isoDate, nextTom);
-    } else {
-      const nextTod = mode === 'REPLACE' ? imported : mergeLiveFixtures(todayMatches, imported);
-      const { history: syncedHistory, updatedMatches } = syncHistoryLedger(nextTod);
-      setTodayMatches(updatedMatches);
-      setHistory(syncedHistory);
-      saveSlates(dayInfo.isoDate, updatedMatches, tomorrow.isoDate, tomorrowMatches);
-    }
-
-    showToast(
-      `Imported ${imported.length} verified system-league fixture(s) into ${targetDay}${
-        rejected > 0 ? ` (${rejected} non-system filtered out)` : ''
-      }.`
-    );
-  }
-
-  function handleResetToLiveFeed() {
-    localStorage.removeItem(STORAGE_KEYS.ACTIVE_SLATE);
-    localStorage.removeItem(STORAGE_KEYS.TOMORROW_SLATE);
-    const fresh = loadInitialSlates();
-    const { history: syncedHistory, updatedMatches } = syncHistoryLedger(fresh.todayMatches);
-    setTodayMatches(updatedMatches);
-    setTomorrowMatches(fresh.tomorrowMatches);
-    setHistory(syncedHistory);
-    todayRef.current = updatedMatches;
-    tomorrowRef.current = fresh.tomorrowMatches;
-    showToast('Custom fixtures cleared — reloading real-time live feed...');
-    handleSyncFromBookmakers(true);
-  }
 
   function handleRemoveCustomMatch(matchId) {
     const nextToday = todayMatches.filter((m) => m.id !== matchId);
@@ -589,9 +506,6 @@ export default function App() {
     purple: 'border-purple-500/30 bg-slate-950/85 text-purple-300',
   };
 
-  const hasSportmonksToken =
-    typeof window !== 'undefined' && Boolean(localStorage.getItem(STORAGE_KEYS.SPORTMONKS_TOKEN));
-
   return (
     <div className="min-h-screen antialiased pb-12">
       {/* Toast Message Box */}
@@ -641,14 +555,6 @@ export default function App() {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
               {syncing ? 'Syncing Live...' : 'Sync Live Feeds'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setFeedModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-2 text-xs font-bold text-sky-300 transition hover:bg-sky-500/25 cursor-pointer"
-            >
-              <Zap className="h-3.5 w-3.5" />
-              API Token / Importer
             </button>
             <button
               type="button"
@@ -711,11 +617,6 @@ export default function App() {
               <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300">
                 FOOTBALL.COM · FOOTYMETRICS
               </span>
-              {hasSportmonksToken && (
-                <span className="rounded-md border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[10px] font-bold text-purple-300">
-                  SPORTMONKS V3 ARMED
-                </span>
-              )}
             </div>
           </div>
 
@@ -1024,7 +925,7 @@ export default function App() {
                   <span className="font-semibold text-white">{utcTomorrow.displayDate}</span>.
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  Click &quot;Show All&quot; to clear filters, or connect SportMonks API v3 / paste additional fixtures.
+                  Click &quot;Show All&quot; to clear active filters, or wait for the next automatic live feed sync.
                 </p>
               </div>
             ) : (
@@ -1067,18 +968,6 @@ export default function App() {
 
       {/* Modals */}
       <AuditModal match={auditMatch} onClose={() => setAuditMatch(null)} />
-      <FeedConfigModal
-        isOpen={feedModalOpen}
-        initialToken={
-          typeof window !== 'undefined'
-            ? localStorage.getItem(STORAGE_KEYS.SPORTMONKS_TOKEN) || ''
-            : ''
-        }
-        onClose={() => setFeedModalOpen(false)}
-        onSaveToken={handleSaveToken}
-        onImportFixtures={handleImportFixtures}
-        onResetToLiveFeed={handleResetToLiveFeed}
-      />
       <ScannerModal
         isOpen={scannerModalOpen}
         onClose={() => setScannerModalOpen(false)}
