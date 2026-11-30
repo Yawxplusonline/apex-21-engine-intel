@@ -1,0 +1,17 @@
+{
+  "name": "APEX 21-ENGINE INTEL",
+  "short_name": "APEX 21E",
+  "description": "System-League Games, 5-Minute Interval Terminal & Autonomous Tomorrow Auto-Rollover",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
