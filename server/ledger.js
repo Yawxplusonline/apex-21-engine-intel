@@ -112,8 +112,12 @@ export async function readPersistentLedger() {
   };
 }
 
-export async function upsertPersistentLedger(incoming = []) {
-  await readPersistentLedger();
+export async function upsertPersistentLedger(incoming = [], options = {}) {
+  if (options?.reset) {
+    memoryLedger = new Map();
+  } else {
+    await readPersistentLedger();
+  }
   if (Array.isArray(incoming)) {
     for (const item of incoming) {
       if (!item || !item.id) continue;

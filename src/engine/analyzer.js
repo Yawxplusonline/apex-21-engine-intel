@@ -302,7 +302,8 @@ export function buildAnalyzedSystemMatch(raw) {
   const calcX2 = Number(Math.max(1.02, (1 / (1 / o2 + 1 / ox)) * 0.995).toFixed(2));
   const o1x = safeOdd(raw.o1x, calc1x);
   const ox2 = safeOdd(raw.ox2, calcX2);
-  const o15 = safeOdd(raw.o15, 1.38);
+  const hasRealO15 =
+    Number.isFinite(Number(raw.o15)) && Number(raw.o15) > 1.005 && raw.hasRealO15 !== false;
 
   const parts = String(raw.match || 'Home vs Away').split(/\s+vs\s+/i);
   const homeTeam = (parts[0] || 'Home').trim();
@@ -337,6 +338,11 @@ export function buildAnalyzedSystemMatch(raw) {
     context,
     bothVerified,
   });
+
+  // Compute realistic Over 1.5 odd from Dixon-Coles when feed doesn't supply a real o15 quote (prevents fake @1.38 leakage)
+  const o15 = hasRealO15
+    ? safeOdd(raw.o15, 1.3)
+    : Number(Math.max(1.08, quant.fairOdds.over15 * 0.96).toFixed(2));
 
   // 2. Independent EV-Aware Market Selection (respecting strict Denmark Over 1.5 / others 1X or X2 rules)
   let pick = '1X';
@@ -924,7 +930,9 @@ export function buildAnalyzedSystemMatch(raw) {
 
   const probOver15Pct = Number((quant.probs.over15 * 100).toFixed(1));
   const probOver05Pct = Number((quant.probs.over05 * 100).toFixed(1));
-  const estOddOver15 = safeOdd(raw.o15, Number(Math.max(1.08, quant.fairOdds.over15 * 0.95).toFixed(2)));
+  const estOddOver15 = hasRealO15
+    ? o15
+    : Number(Math.max(1.08, quant.fairOdds.over15 * 0.96).toFixed(2));
   const estOddOver05 = Number(Math.max(1.02, quant.fairOdds.over05 * 0.97).toFixed(2));
   const evOver15Pct = computeExpectedValue(quant.probs.over15, estOddOver15);
   const evOver05Pct = computeExpectedValue(quant.probs.over05, estOddOver05);
@@ -1116,6 +1124,7 @@ export function buildAnalyzedSystemMatch(raw) {
     o1x,
     ox2,
     o15,
+    hasRealO15,
     overround,
     vigFreePickProb,
     entropy,

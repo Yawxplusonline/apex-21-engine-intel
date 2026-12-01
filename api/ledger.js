@@ -16,7 +16,8 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const entries = Array.isArray(body.entries) ? body.entries : [];
-    const data = await upsertPersistentLedger(entries);
+    const reset = Boolean(body.reset);
+    const data = await upsertPersistentLedger(entries, { reset });
     return Response.json(data, {
       headers: { 'Cache-Control': 'no-store' },
     });

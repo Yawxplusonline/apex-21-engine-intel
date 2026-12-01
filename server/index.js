@@ -74,7 +74,8 @@ app.get('/api/ledger', async (_req, res) => {
 app.post('/api/ledger', async (req, res) => {
   try {
     const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
-    const data = await upsertPersistentLedger(entries);
+    const reset = Boolean(req.body?.reset);
+    const data = await upsertPersistentLedger(entries, { reset });
     res.json(data);
   } catch (err) {
     res.status(500).json({ error: String(err?.message || err) });

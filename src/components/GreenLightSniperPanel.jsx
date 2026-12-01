@@ -99,8 +99,9 @@ export function GreenLightSniperPanel({
       nowMs,
       liveOddOverrides,
       bankrollNum,
+      evMode,
     });
-  }, [precomputedTips, todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum]);
+  }, [precomputedTips, todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum, evMode]);
 
   const counts = useMemo(() => {
     const byCat = {

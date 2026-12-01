@@ -482,6 +482,21 @@ async function fetchEspnForDate(dateInfo, standingsMap, pinnacleMap) {
 const oddsHistoryMap = new Map();
 
 function attachSteamTelemetry(fixtures, isoDate, nowMs) {
+  // Prune stale velocity & summary cache entries to keep long-running daemon memory flat
+  if (oddsHistoryMap.size > 250) {
+    const cutoff36h = nowMs - 36 * 3600000;
+    for (const [k, h] of oddsHistoryMap.entries()) {
+      const latestTs = h.ticks?.[h.ticks.length - 1]?.ts || 0;
+      if (latestTs < cutoff36h) oddsHistoryMap.delete(k);
+    }
+  }
+  if (summaryCache.size > 250) {
+    const cutoff2h = nowMs - 2 * 3600000;
+    for (const [k, v] of summaryCache.entries()) {
+      if ((v?.fetchedAt || 0) < cutoff2h) summaryCache.delete(k);
+    }
+  }
+
   return fixtures.map((m) => {
     const o1 = Number(m.o1);
     const ox = Number(m.ox);

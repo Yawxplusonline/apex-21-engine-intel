@@ -575,6 +575,11 @@ export default function App() {
     localStorage.removeItem(STORAGE_KEYS.HISTORY);
     const { history: syncedHistory } = syncHistoryLedger(todayMatches);
     setHistory(syncedHistory);
+    fetch('/api/ledger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entries: syncedHistory, reset: true }),
+    }).catch(() => {});
     showToast('Ledger reset & re-synced with verified settled matches.');
   }
 
@@ -595,6 +600,11 @@ export default function App() {
     setTodayMatches(nextToday);
     localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(nextHistory));
     saveSlates(utcToday.isoDate, nextToday, utcTomorrow.isoDate, tomorrowMatches);
+    fetch('/api/ledger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entries: nextHistory }),
+    }).catch(() => {});
     showToast(`Match settled at ${scoreStr} FT.`);
   }
 

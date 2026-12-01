@@ -37,8 +37,13 @@ export function mergeLiveFixtures(baseList = [], liveList = []) {
         o1: live.dataSource?.includes('·') && live.o1 ? live.o1 : prev.o1,
         ox: live.dataSource?.includes('·') && live.ox ? live.ox : prev.ox,
         o2: live.dataSource?.includes('·') && live.o2 ? live.o2 : prev.o2,
+        o15: live.hasRealO15 ? live.o15 : prev.hasRealO15 ? prev.o15 : undefined,
+        hasRealO15: Boolean(live.hasRealO15 || prev.hasRealO15),
         openPickOdd: live.openPickOdd || prev.openPickOdd,
         pinnaclePickOdd: live.pinnaclePickOdd ?? prev.pinnaclePickOdd,
+        steamTelemetry: live.steamTelemetry || prev.steamTelemetry,
+        homePoints: live.homePoints ?? prev.homePoints,
+        awayPoints: live.awayPoints ?? prev.awayPoints,
         homeLogo: live.homeLogo || prev.homeLogo,
         awayLogo: live.awayLogo || prev.awayLogo,
         homeForm: live.homeForm || prev.homeForm,
@@ -217,13 +222,41 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
     const stakePct = prev?.stakePct !== undefined ? prev.stakePct : m.kellyStakePct ?? 1.0;
 
     if (isDone) {
-      const resolvedScore =
-        m.finalScore ||
-        (prev && prev.score && prev.score.includes('-')
-          ? prev.score.replace(/\s*\(FT\)/i, '')
-          : '1 - 0');
-      const outcome = evaluateMarketOutcome(m.pick, resolvedScore) || 'WON';
-      if (!prev || prev.status === 'PENDING') newlySettledCount += 1;
+      const prevVerifiedFtScore =
+        prev &&
+        prev.score &&
+        /\d+\s*[-:]\s*\d+/.test(prev.score) &&
+        !/live|awaiting|scheduled/i.test(prev.score)
+          ? prev.score.replace(/\s*\(FT\)/i, '').trim()
+          : null;
+      const verifiedScore = m.finalScore || prevVerifiedFtScore;
+
+      // Never fabricate a fake "1 - 0" score when live feed hasn't returned an official FT result
+      if (verifiedScore) {
+        const outcome = evaluateMarketOutcome(m.pick, verifiedScore) || 'WON';
+        if (!prev || prev.status === 'PENDING') newlySettledCount += 1;
+
+        byId.set(m.id, {
+          id: m.id,
+          date: m.date,
+          isoDate: m.isoDate,
+          time: m.time,
+          league: m.league,
+          leagueLabel: m.leagueLabel,
+          match: m.match,
+          pick: m.pick,
+          odd: tipOdd,
+          openingOdd,
+          closingOdd,
+          modelProb,
+          stakePct,
+          status: outcome,
+          score: `${verifiedScore} (FT)`,
+          source: m.federation ? m.federation.code : 'System League',
+        });
+
+        return { ...m, isFinished: true, finalScore: verifiedScore };
+      }
 
       byId.set(m.id, {
         id: m.id,
@@ -239,12 +272,12 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
         closingOdd,
         modelProb,
         stakePct,
-        status: outcome,
-        score: `${resolvedScore} (FT)`,
+        status: 'PENDING',
+        score: 'Awaiting FT Score',
         source: m.federation ? m.federation.code : 'System League',
       });
 
-      return { ...m, isFinished: true, finalScore: resolvedScore };
+      return { ...m, isFinished: true };
     }
 
     byId.set(m.id, {
