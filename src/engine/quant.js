@@ -1,5 +1,7 @@
 // Quantitative Football Modeling Core:
-// - Dixon-Coles Bivariate Poisson Goal Model (8x8 score matrix)
+// - Market-Calibrated Dixon-Coles Bivariate Poisson Goal Model (8x8 score matrix)
+//   Step 1: Solves for exact (λ_H_mkt, λ_A_mkt) reproducing vig-free market (P1, PX, P2)
+//   Step 2: Applies fundamental alpha shift from real Standings GF/GA, Form PPG, Rest Hours, Travel & Fortress
 // - Expected Value (EV%), Fair Odds, Model Edge%
 // - Quarter-Kelly Bankroll Staking (capped at 3.0% per Engine 10)
 // - Brier Score & Closing Line Value (CLV%) calibration metrics
@@ -20,26 +22,84 @@ function dixonColesTau(h, a, lambdaH, lambdaA, rho = -0.06) {
   return 1;
 }
 
-// League-specific baseline goals per team per game & home advantage factor
 const LEAGUE_GOAL_BASELINES = {
-  denmark2: { avgGoals: 1.52, homeAdv: 1.10, rho: -0.04 },
-  argentina: { avgGoals: 1.12, homeAdv: 1.15, rho: -0.08 },
-  argentina_nac: { avgGoals: 1.02, homeAdv: 1.16, rho: -0.09 },
-  morocco: { avgGoals: 1.08, homeAdv: 1.15, rho: -0.08 },
-  algeria: { avgGoals: 1.04, homeAdv: 1.16, rho: -0.09 },
-  egypt: { avgGoals: 1.10, homeAdv: 1.14, rho: -0.08 },
-  iran: { avgGoals: 1.02, homeAdv: 1.15, rho: -0.09 },
-  southafrica: { avgGoals: 1.06, homeAdv: 1.13, rho: -0.08 },
-  ghana: { avgGoals: 1.05, homeAdv: 1.18, rho: -0.08 },
-  ethiopia: { avgGoals: 1.08, homeAdv: 1.15, rho: -0.08 },
-  senegal: { avgGoals: 0.98, homeAdv: 1.14, rho: -0.09 },
-  mali: { avgGoals: 1.00, homeAdv: 1.14, rho: -0.09 },
-  kenya: { avgGoals: 1.04, homeAdv: 1.13, rho: -0.08 },
-  cafcc: { avgGoals: 1.16, homeAdv: 1.18, rho: -0.07 },
-  afcon: { avgGoals: 1.12, homeAdv: 1.10, rho: -0.07 },
-  afc2: { avgGoals: 1.32, homeAdv: 1.13, rho: -0.06 },
-  verified: { avgGoals: 1.44, homeAdv: 1.13, rho: -0.05 },
+  denmark2: { avgGoals: 1.52, homeAdv: 1.09, rho: -0.04 },
+  argentina: { avgGoals: 1.10, homeAdv: 1.13, rho: -0.07 },
+  argentina_nac: { avgGoals: 1.00, homeAdv: 1.14, rho: -0.08 },
+  morocco: { avgGoals: 1.06, homeAdv: 1.13, rho: -0.07 },
+  algeria: { avgGoals: 1.02, homeAdv: 1.14, rho: -0.08 },
+  egypt: { avgGoals: 1.08, homeAdv: 1.12, rho: -0.07 },
+  iran: { avgGoals: 1.00, homeAdv: 1.13, rho: -0.08 },
+  southafrica: { avgGoals: 1.05, homeAdv: 1.11, rho: -0.07 },
+  ghana: { avgGoals: 1.04, homeAdv: 1.15, rho: -0.07 },
+  ethiopia: { avgGoals: 1.06, homeAdv: 1.13, rho: -0.07 },
+  senegal: { avgGoals: 0.98, homeAdv: 1.12, rho: -0.08 },
+  mali: { avgGoals: 1.00, homeAdv: 1.12, rho: -0.08 },
+  kenya: { avgGoals: 1.04, homeAdv: 1.11, rho: -0.07 },
+  cafcc: { avgGoals: 1.15, homeAdv: 1.16, rho: -0.06 },
+  afcon: { avgGoals: 1.10, homeAdv: 1.08, rho: -0.06 },
+  afc2: { avgGoals: 1.30, homeAdv: 1.11, rho: -0.05 },
+  verified: { avgGoals: 1.40, homeAdv: 1.10, rho: -0.05 },
 };
+
+function evaluateMatrix(lambdaH, lambdaA, rho) {
+  let totalProb = 0;
+  let pHome = 0;
+  let pDraw = 0;
+  let pAway = 0;
+  let pOver15 = 0;
+  let pOver25 = 0;
+  let pBtts = 0;
+  const scores = [];
+
+  for (let h = 0; h <= 7; h++) {
+    const ph = poissonPmf(h, lambdaH);
+    for (let a = 0; a <= 7; a++) {
+      const p = ph * poissonPmf(a, lambdaA) * dixonColesTau(h, a, lambdaH, lambdaA, rho);
+      totalProb += p;
+      scores.push({ score: `${h}-${a}`, h, a, p });
+    }
+  }
+
+  const inv = 1 / (totalProb || 1);
+  for (const s of scores) {
+    const np = s.p * inv;
+    s.prob = np;
+    if (s.h > s.a) pHome += np;
+    else if (s.h === s.a) pDraw += np;
+    else pAway += np;
+    if (s.h + s.a >= 2) pOver15 += np;
+    if (s.h + s.a >= 3) pOver25 += np;
+    if (s.h >= 1 && s.a >= 1) pBtts += np;
+  }
+
+  return { pHome, pDraw, pAway, pOver15, pOver25, pBtts, scores };
+}
+
+// Fast numerical inversion: finds exact (λ_H, λ_A) whose Dixon-Coles matrix matches vig-free market (P1, PX, P2)
+function solveMarketImpliedLambdas(mktP1, mktPX, mktP2, defaultTotal, rho) {
+  let total = defaultTotal;
+  let shareH = Math.max(0.15, Math.min(0.85, 0.5 + (mktP1 - mktP2) * 0.65));
+
+  for (let iter = 0; iter < 14; iter++) {
+    const lH = Math.max(0.22, total * shareH);
+    const lA = Math.max(0.22, total * (1 - shareH));
+    const { pHome, pDraw, pAway } = evaluateMatrix(lH, lA, rho);
+
+    // Adjust total goals so draw probability matches market draw probability (lower total -> higher draw)
+    const drawErr = mktPX - pDraw;
+    total = Math.max(1.25, Math.min(4.2, total - drawErr * 3.6));
+
+    // Adjust home/away split so (pHome - pAway) matches market (mktP1 - mktP2)
+    const diffErr = (mktP1 - mktP2) - (pHome - pAway);
+    shareH = Math.max(0.12, Math.min(0.88, shareH + diffErr * 0.32));
+  }
+
+  return {
+    mktLambdaH: Math.max(0.22, total * shareH),
+    mktLambdaA: Math.max(0.22, total * (1 - shareH)),
+  };
+}
 
 export function computeDixonColesModel({
   leagueId,
@@ -55,28 +115,31 @@ export function computeDixonColesModel({
   xgDiffH = 0,
   restHoursH = null,
   restHoursA = null,
+  awayTravelKm = null,
   context = 'OPTIMAL',
   bothVerified = false,
 }) {
-  const base = LEAGUE_GOAL_BASELINES[leagueId] || { avgGoals: 1.22, homeAdv: 1.12, rho: -0.06 };
+  const base = LEAGUE_GOAL_BASELINES[leagueId] || { avgGoals: 1.2, homeAdv: 1.1, rho: -0.06 };
   const lgAvg = base.avgGoals;
 
-  // 1. Market-Implied Strength Prior (eliminates cross-division cup hallucinations like 2nd-tier Hertha vs Bayern)
+  // 1. Exact Market-Implied Dixon-Coles Baseline (zero bias against away favorites or low-scoring draw leagues)
   const invSum = 1 / o1 + 1 / ox + 1 / o2;
   const mktP1 = (1 / o1) / invSum;
+  const mktPX = (1 / ox) / invSum;
   const mktP2 = (1 / o2) / invSum;
-  // Market dominance delta in [-1, +1]
-  const mktDelta = Math.max(-0.88, Math.min(0.88, mktP1 - mktP2));
-  const mktTotalGoals = lgAvg * 2.08;
-  const mktLambdaH = Math.max(0.32, mktTotalGoals * (0.52 + mktDelta * 0.42));
-  const mktLambdaA = Math.max(0.28, mktTotalGoals * (0.48 - mktDelta * 0.42));
 
-  // 2. Observed Fundamental Attack/Defense Strength (Standings + Last-5 Form)
-  let attH;
-  let defH;
-  let attA;
-  let defA;
+  const { mktLambdaH, mktLambdaA } = solveMarketImpliedLambdas(
+    mktP1,
+    mktPX,
+    mktP2,
+    lgAvg * 2.0,
+    base.rho
+  );
+
+  // 2. Fundamental Alpha Signal (Observed GF/GA + PPG Form Gap vs Market Implied Strength)
   let hasRealGoalRates = false;
+  let alphaH = 1.0;
+  let alphaA = 1.0;
 
   if (
     Number.isFinite(gfPerGameH) &&
@@ -87,105 +150,74 @@ export function computeDixonColesModel({
     gfPerGameA >= 0
   ) {
     hasRealGoalRates = true;
-    const regGfH = 0.7 * gfPerGameH + 0.3 * lgAvg;
-    const regGaH = 0.7 * gaPerGameH + 0.3 * lgAvg;
-    const regGfA = 0.7 * gfPerGameA + 0.3 * lgAvg;
-    const regGaA = 0.7 * gaPerGameA + 0.3 * lgAvg;
-
-    attH = Math.max(0.45, Math.min(2.35, regGfH / lgAvg));
-    defH = Math.max(0.45, Math.min(2.1, regGaH / lgAvg));
-    attA = Math.max(0.45, Math.min(2.35, regGfA / lgAvg));
-    defA = Math.max(0.45, Math.min(2.1, regGaA / lgAvg));
-  } else {
-    const safePpgH = Math.max(0.3, Math.min(3.0, Number(ppgH) || 1.5));
-    const safePpgA = Math.max(0.3, Math.min(3.0, Number(ppgA) || 1.2));
-    const xgBoost = Math.max(-0.4, Math.min(0.4, (Number(xgDiffH) || 0) * 0.14));
-
-    attH = Math.max(0.55, Math.min(2.1, 0.72 + (safePpgH / 3.0) * 0.72 + xgBoost));
-    defH = Math.max(0.55, Math.min(1.85, 1.38 - (safePpgH / 3.0) * 0.58 - xgBoost * 0.5));
-    attA = Math.max(0.5, Math.min(2.05, 0.70 + (safePpgA / 3.0) * 0.72 - xgBoost * 0.5));
-    defA = Math.max(0.55, Math.min(1.9, 1.40 - (safePpgA / 3.0) * 0.58 + xgBoost * 0.4));
+    // Compare observed goal superiority against market baseline
+    const obsNetH = (gfPerGameH - gaPerGameH) - (gfPerGameA - gaPerGameA);
+    const mktNetH = mktLambdaH - mktLambdaA;
+    // Bounded fundamental alpha adjustment (±14% max on λ to avoid cross-tier cup distortions)
+    const cap = context === 'CUP_VARIANCE' ? 0.06 : 0.14;
+    const netDelta = Math.max(-cap, Math.min(cap, (obsNetH - mktNetH) * 0.09));
+    alphaH += netDelta;
+    alphaA -= netDelta;
   }
 
-  const statLambdaH = lgAvg * attH * defA * base.homeAdv;
-  const statLambdaA = lgAvg * attA * defH * (bothVerified ? 0.94 : 1.0);
+  // PPG Form Superiority Alpha (captures strong recent dominance like Arsenal 2.42 vs 1.67 or Newcastle 1.33 vs 0.67)
+  const safePpgH = Math.max(0.3, Math.min(3.0, Number(ppgH) || 1.5));
+  const safePpgA = Math.max(0.3, Math.min(3.0, Number(ppgA) || 1.2));
+  const ppgGap = safePpgH - safePpgA; // positive favors Home, negative favors Away
+  const ppgCap = context === 'CUP_VARIANCE' ? 0.05 : 0.13;
+  const ppgShift = Math.max(-ppgCap, Math.min(ppgCap, ppgGap * 0.095));
+  alphaH += ppgShift;
+  alphaA -= ppgShift;
 
-  // 3. Bayesian Shrinkage Blend: 72% Market Prior + 28% Fundamental Stats (80/20 on cross-tier Cup ties)
-  const marketWeight = context === 'CUP_VARIANCE' ? 0.84 : hasRealGoalRates ? 0.68 : 0.74;
-  const statWeight = 1 - marketWeight;
+  let lambdaH = mktLambdaH * Math.max(0.76, Math.min(1.26, alphaH));
+  let lambdaA = mktLambdaA * Math.max(0.76, Math.min(1.26, alphaA));
 
-  let lambdaH = marketWeight * mktLambdaH + statWeight * statLambdaH;
-  let lambdaA = marketWeight * mktLambdaA + statWeight * statLambdaA;
+  // Elite clash home-fortress protection when both verified targets meet
+  if (bothVerified) {
+    lambdaH *= 1.05;
+    lambdaA *= 0.95;
+  }
 
-  // Rest / Turnaround fatigue adjustments (Engine 13)
+  // Signal 6: Rest & Haversine Travel Fatigue Adjustments (Engine 13)
   if (Number.isFinite(restHoursH) && restHoursH < 64) {
     lambdaH *= 0.92;
-    lambdaA *= 1.07;
+    lambdaA *= 1.06;
   }
   if (Number.isFinite(restHoursA) && restHoursA < 64) {
-    lambdaA *= 0.91;
-    lambdaH *= 1.07;
+    lambdaA *= 0.92;
+    lambdaH *= 1.06;
+  }
+  if (Number.isFinite(awayTravelKm) && awayTravelKm > 1500) {
+    lambdaA *= 0.94;
+    lambdaH *= 1.04;
   }
 
-  // Cup rotation / dead-rubber mean-reversion damping (Engine 2)
+  // Context adjustments (Engine 2)
   if (context === 'CUP_VARIANCE') {
-    lambdaH = lambdaH * 0.9 + lgAvg * 0.1;
-    lambdaA = lambdaA * 0.9 + lgAvg * 0.1;
+    lambdaH = lambdaH * 0.94 + lgAvg * 0.06;
+    lambdaA = lambdaA * 0.94 + lgAvg * 0.06;
   } else if (context === 'FATIGUE') {
-    lambdaH *= 0.9;
+    lambdaH *= 0.91;
     lambdaA *= 1.06;
   }
 
-  lambdaH = Number(Math.max(0.28, Math.min(3.6, lambdaH)).toFixed(2));
-  lambdaA = Number(Math.max(0.24, Math.min(3.4, lambdaA)).toFixed(2));
+  lambdaH = Number(Math.max(0.24, Math.min(3.6, lambdaH)).toFixed(2));
+  lambdaA = Number(Math.max(0.22, Math.min(3.4, lambdaA)).toFixed(2));
 
-  // Build 8x8 Dixon-Coles bivariate score probability matrix
-  let totalProb = 0;
-  const scoreProbs = [];
-  for (let h = 0; h <= 7; h++) {
-    for (let a = 0; a <= 7; a++) {
-      const p =
-        poissonPmf(h, lambdaH) *
-        poissonPmf(a, lambdaA) *
-        dixonColesTau(h, a, lambdaH, lambdaA, base.rho);
-      totalProb += p;
-      scoreProbs.push({ h, a, p });
-    }
-  }
-
-  let pHome = 0;
-  let pDraw = 0;
-  let pAway = 0;
-  let pOver15 = 0;
-  let pOver25 = 0;
-  let pBtts = 0;
-
-  const normalizedScores = scoreProbs.map(({ h, a, p }) => {
-    const np = p / (totalProb || 1);
-    if (h > a) pHome += np;
-    else if (h === a) pDraw += np;
-    else pAway += np;
-    if (h + a >= 2) pOver15 += np;
-    if (h + a >= 3) pOver25 += np;
-    if (h >= 1 && a >= 1) pBtts += np;
-    return { score: `${h}-${a}`, prob: np };
-  });
-
-  normalizedScores.sort((x, y) => y.prob - x.prob);
-  const topScores = normalizedScores.slice(0, 3).map((s) => ({
+  // 3. Evaluate final 8x8 Dixon-Coles Score Matrix
+  const matrix = evaluateMatrix(lambdaH, lambdaA, base.rho);
+  matrix.scores.sort((x, y) => y.prob - x.prob);
+  const topScores = matrix.scores.slice(0, 3).map((s) => ({
     score: s.score,
     pct: Number((s.prob * 100).toFixed(1)),
   }));
 
-  const p1X = Math.min(0.985, pHome + pDraw);
-  const pX2 = Math.min(0.985, pAway + pDraw);
+  const p1X = Math.min(0.985, matrix.pHome + matrix.pDraw);
+  const pX2 = Math.min(0.985, matrix.pAway + matrix.pDraw);
 
-  // Early-window Poisson goal-free probabilities (00:00–04:59 = 5/90; 00:00–09:59 = 10/90)
-  // Empirical early-minute intensity factor ~0.78 in slow-start football (teams probe cautiously)
   const totalLambda = lambdaH + lambdaA;
   const p5mUnder05 = Math.exp(-totalLambda * (5 / 90) * 0.78);
   const p10mNoGoal = Math.exp(-totalLambda * (10 / 90) * 0.82);
-  // 10-min Draw includes 0-0 plus rare 1-1 (~0.5%)
   const p10mDraw = Math.min(0.96, p10mNoGoal + 0.005);
 
   return {
@@ -194,24 +226,24 @@ export function computeDixonColesModel({
     totalXg: Number(totalLambda.toFixed(2)),
     hasRealGoalRates,
     probs: {
-      home: pHome,
-      draw: pDraw,
-      away: pAway,
+      home: matrix.pHome,
+      draw: matrix.pDraw,
+      away: matrix.pAway,
       dc1X: p1X,
       dcX2: pX2,
-      over15: pOver15,
-      over25: pOver25,
-      btts: pBtts,
+      over15: matrix.pOver15,
+      over25: matrix.pOver25,
+      btts: matrix.pBtts,
       under05_5m: p5mUnder05,
       draw_10m: p10mDraw,
     },
     fairOdds: {
-      home: Number((1 / Math.max(0.01, pHome)).toFixed(2)),
-      draw: Number((1 / Math.max(0.01, pDraw)).toFixed(2)),
-      away: Number((1 / Math.max(0.01, pAway)).toFixed(2)),
+      home: Number((1 / Math.max(0.01, matrix.pHome)).toFixed(2)),
+      draw: Number((1 / Math.max(0.01, matrix.pDraw)).toFixed(2)),
+      away: Number((1 / Math.max(0.01, matrix.pAway)).toFixed(2)),
       dc1X: Number((1 / Math.max(0.01, p1X)).toFixed(2)),
       dcX2: Number((1 / Math.max(0.01, pX2)).toFixed(2)),
-      over15: Number((1 / Math.max(0.01, pOver15)).toFixed(2)),
+      over15: Number((1 / Math.max(0.01, matrix.pOver15)).toFixed(2)),
     },
     topScores,
   };

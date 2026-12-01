@@ -122,7 +122,7 @@ const newsCache = new Map();
 
 const TURMOIL_RE = /\b(unpaid wages|salary crisis|player strike|dressing[- ]room unrest|boycott|points deduction|financial crisis|board turmoil|bonus dispute|mutiny)\b/i;
 const MANAGER_CHANGE_RE = /\b(new manager|new head coach|appointed coach|interim manager|interim coach|sacked|fired|parted ways with coach|resigned as coach)\b/i;
-const SPINE_INJURY_RE = /\b(goalkeeper|keeper|gk|centre[- ]back|center[- ]back|defender|defensive midfielder|holding midfielder|captain|suspended|red card|ban|ruled out|surgery|torn acl|hamstring|injury update|injuries)\b/i;
+const SPINE_INJURY_RE = /\b((goalkeeper|keeper|centre[- ]back|center[- ]back|captain|first[- ]choice|starting defender).{0,35}(ruled out|suspended|surgery|torn acl|red card|sidelined|out for)|(ruled out|suspended|surgery|torn acl|red card ban).{0,35}(goalkeeper|keeper|defender|midfielder|captain))\b/i;
 
 async function scanGoogleNewsRss(homeName, awayName) {
   const key = `${homeName}::${awayName}`.toLowerCase();

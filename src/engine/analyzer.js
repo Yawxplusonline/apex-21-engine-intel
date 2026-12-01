@@ -138,8 +138,9 @@ export function buildAnalyzedSystemMatch(raw) {
   const ox = safeOdd(raw.ox, 3.1);
   const o2 = safeOdd(raw.o2, 3.5);
   const overround = Number(((1 / o1 + 1 / ox + 1 / o2) * 100).toFixed(2));
-  const calc1x = Number(Math.max(1.02, (1 / (1 / o1 + 1 / ox)) * 0.96).toFixed(2));
-  const calcX2 = Number(Math.max(1.02, (1 / (1 / o2 + 1 / ox)) * 0.96).toFixed(2));
+  // Real market Double Chance odds already inherit 1X2 vig (no double-vig 0.96 haircut)
+  const calc1x = Number(Math.max(1.02, (1 / (1 / o1 + 1 / ox)) * 0.995).toFixed(2));
+  const calcX2 = Number(Math.max(1.02, (1 / (1 / o2 + 1 / ox)) * 0.995).toFixed(2));
   const o1x = safeOdd(raw.o1x, calc1x);
   const ox2 = safeOdd(raw.ox2, calcX2);
   const o15 = safeOdd(raw.o15, 1.38);
@@ -173,6 +174,7 @@ export function buildAnalyzedSystemMatch(raw) {
     xgDiffH,
     restHoursH,
     restHoursA,
+    awayTravelKm: Number.isFinite(Number(raw.awayTravelKm)) ? Number(raw.awayTravelKm) : null,
     context,
     bothVerified,
   });
