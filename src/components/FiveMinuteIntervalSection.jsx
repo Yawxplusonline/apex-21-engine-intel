@@ -136,25 +136,42 @@ export function FiveMinuteIntervalSection({ todayMatches, tomorrowMatches, nowMs
                   21E Audit →
                 </button>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="num-tabular text-[11px] text-slate-400">
                 1–15m Goal Share:{' '}
                 <span className="text-white font-semibold">
                   {m.earlyGoalPctHome}% H / {m.earlyGoalPctAway}% A
                 </span>{' '}
-                · Earliest Last-5 H2H Goal:{' '}
-                <span className="text-emerald-300 font-semibold">{m.h2hEarliestGoalMin}&apos;</span>
+                · Earliest H2H Goal:{' '}
+                <span className="text-emerald-300 font-semibold">{m.h2hEarliestGoalMin}&apos;</span>{' '}
+                <span className="ml-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">
+                  {m.hasVerifiedIntervalStats ? 'VERIFIED STATS' : 'POISSON EST.'}
+                </span>
               </p>
-              <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+              <div className="num-tabular grid grid-cols-2 gap-2 pt-1 text-xs">
                 <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-2.5">
                   <p className="text-[10px] font-bold uppercase text-slate-400">5-Min Window (00:00–04:59)</p>
                   <p className="mt-0.5 font-black text-cyan-300">
                     Under 0.5 / Draw @ {Number(m.odd5mUnder05).toFixed(2)}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-slate-400">
+                    Poisson: {((m.quant?.probs?.under05_5m || 0.91) * 100).toFixed(1)}% · EV{' '}
+                    <span className={m.ev5mPct >= 0 ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
+                      {m.ev5mPct >= 0 ? '+' : ''}
+                      {m.ev5mPct}%
+                    </span>
                   </p>
                 </div>
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5">
                   <p className="text-[10px] font-bold uppercase text-emerald-300">10-Min Value Window (00:00–09:59)</p>
                   <p className="mt-0.5 font-black text-white">
                     Result up to 10&apos; (X) @ {Number(m.odd10mDraw).toFixed(2)}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-emerald-200/80">
+                    Poisson: {((m.quant?.probs?.draw_10m || 0.84) * 100).toFixed(1)}% · EV{' '}
+                    <span className={m.ev10mPct >= 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
+                      {m.ev10mPct >= 0 ? '+' : ''}
+                      {m.ev10mPct}%
+                    </span>
                   </p>
                 </div>
               </div>

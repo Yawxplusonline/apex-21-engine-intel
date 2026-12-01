@@ -84,15 +84,26 @@ export function MatchCard({
       : 'border-amber-500/40 bg-amber-500/15 text-amber-300';
 
   const [homeName = match.match, awayName = ''] = String(match.match || '').split(/\s+vs\s+/i);
-  const consensusPct = Math.round((match.consensus / 21) * 100);
+
+  const passCount = match.passCount ?? match.consensus ?? 0;
+  const neutralCount = match.neutralCount ?? 0;
+  const failCount = match.failCount ?? Math.max(0, 21 - passCount - neutralCount);
+
+  const passWidth = (passCount / 21) * 100;
+  const neutralWidth = (neutralCount / 21) * 100;
+  const failWidth = (failCount / 21) * 100;
+
+  const evPct = Number(match.evPct ?? 0);
+  const kellyStake = Number(match.kellyStakePct ?? 0);
+  const topScore = match.quant?.topScores?.[0];
 
   return (
     <article className={`mission-card ${tierClass} flex h-full flex-col justify-between rounded-2xl p-4 sm:p-5 gap-3.5`}>
-      {/* Top Meta Row */}
+      {/* Top Meta & Teams */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span className="rounded-lg bg-slate-900/95 border border-slate-700/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-200 truncate max-w-[230px]">
+            <span className="rounded-lg bg-slate-900/95 border border-slate-700/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-200 truncate max-w-[220px]">
               {match.leagueLabel}
             </span>
             <span className="rounded-lg bg-purple-500/15 border border-purple-500/30 px-2 py-0.5 text-[10px] font-extrabold text-purple-300">
@@ -108,7 +119,7 @@ export function MatchCard({
 
           <div className="flex items-center gap-1.5 shrink-0">
             <span className={`num-tabular rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${tierBadge}`}>
-              {match.tier} · {match.consensus}/21
+              {match.tier}
             </span>
             {match.isCustom && onRemove && (
               <button
@@ -139,66 +150,91 @@ export function MatchCard({
               </div>
             )}
             <p className="num-tabular text-[11px] text-slate-400 pt-0.5">
-              {phase.label} · Overround:{' '}
-              <span className={match.overround > 108 ? 'text-amber-300 font-semibold' : 'text-slate-200 font-semibold'}>
-                {match.overround}%
-              </span>
-              {match.vigFreePickProb ? (
-                <>
-                  {' '}· Vig-Free:{' '}
-                  <span className="text-emerald-300 font-semibold">{match.vigFreePickProb}%</span>
-                </>
-              ) : null}
+              {phase.label}
+              {match.venueName ? ` · ${match.venueName}` : ''}
+              {match.restHoursHome || match.restHoursAway
+                ? ` · Rest ${match.restHoursHome ?? '?'}h/${match.restHoursAway ?? '?'}h`
+                : ''}
             </p>
           </div>
 
-          <div className="text-right shrink-0">
+          <div className="text-right shrink-0 space-y-1">
             <span className="num-tabular inline-block rounded-xl bg-emerald-500/20 border border-emerald-400/45 px-3 py-1.5 text-xs font-black text-emerald-300 shadow-sm shadow-emerald-500/10">
               {match.pick} @ {Number(match.pickOdd).toFixed(2)}
             </span>
-            {match.bothVerified && (
-              <p className="mt-1 text-[10px] font-bold text-sky-300">+14% Home Target Edge</p>
-            )}
-            {match.steamPct !== 0 && (
-              <p
-                className={`num-tabular mt-0.5 text-[10px] font-bold ${
-                  match.steamPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+            <div className="flex items-center justify-end gap-1.5">
+              <span
+                className={`num-tabular rounded-md border px-1.5 py-0.5 text-[10px] font-black ${
+                  evPct >= 2.0
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    : evPct >= 0
+                    ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                    : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
                 }`}
               >
-                Steam {match.steamPct >= 0 ? '+' : ''}
-                {match.steamPct}%
-              </p>
-            )}
+                EV {evPct >= 0 ? '+' : ''}
+                {evPct}%
+              </span>
+              <span
+                className={`num-tabular rounded-md border px-1.5 py-0.5 text-[10px] font-black ${
+                  kellyStake > 0
+                    ? 'border-teal-500/40 bg-teal-500/15 text-teal-300'
+                    : 'border-slate-700 bg-slate-900 text-slate-400'
+                }`}
+              >
+                {kellyStake > 0 ? `Kelly ${kellyStake}%` : 'NO BET'}
+              </span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Metrics & Actions */}
+      {/* Dixon-Coles Quant Telemetry Strip */}
       <div className="space-y-3">
-        {/* 21-Engine Consensus Bar */}
+        {match.quant && (
+          <div className="num-tabular grid grid-cols-3 gap-2 rounded-xl border border-slate-800/90 bg-slate-950/85 p-2 text-[10px]">
+            <div className="rounded-lg bg-slate-900/70 px-2 py-1.5">
+              <p className="text-slate-400 uppercase font-bold">Dixon-Coles xG</p>
+              <p className="mt-0.5 text-xs font-black text-white">
+                {match.quant.lambdaH} – {match.quant.lambdaA}
+              </p>
+            </div>
+            <div className="rounded-lg bg-slate-900/70 px-2 py-1.5">
+              <p className="text-slate-400 uppercase font-bold">Model vs Fair</p>
+              <p className="mt-0.5 text-xs font-black text-emerald-300">
+                {match.modelProbPct}% · @{Number(match.fairOdd).toFixed(2)}
+              </p>
+            </div>
+            <div className="rounded-lg bg-slate-900/70 px-2 py-1.5">
+              <p className="text-slate-400 uppercase font-bold">Top Score</p>
+              <p className="mt-0.5 text-xs font-black text-sky-300">
+                {topScore ? `${topScore.score} (${topScore.pct}%)` : '--'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Honest 3-State 21-Engine Breakdown Bar */}
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-semibold">
-            <span className="text-slate-400">21-Engine Consensus Strength</span>
-            <span className="num-tabular text-slate-300">
-              {match.consensus}/21 ({consensusPct}%)
+          <div className="num-tabular flex items-center justify-between text-[10px] font-semibold">
+            <span className="text-slate-400">21-Engine Honest Audit</span>
+            <span className="flex items-center gap-2">
+              <span className="text-emerald-300">{passCount} PASS</span>
+              <span className="text-slate-400">{neutralCount} NEUTRAL</span>
+              <span className={failCount > 0 ? 'text-rose-300' : 'text-slate-500'}>
+                {failCount} FAIL
+              </span>
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-900 ring-1 ring-slate-800">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                match.tier === 'TOP PICK'
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-300'
-                  : match.tier === 'LEAN'
-                  ? 'bg-gradient-to-r from-sky-500 to-indigo-400'
-                  : 'bg-gradient-to-r from-amber-500 to-rose-400'
-              }`}
-              style={{ width: `${consensusPct}%` }}
-            />
+          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-900 ring-1 ring-slate-800">
+            <div className="bg-emerald-500 transition-all duration-500" style={{ width: `${passWidth}%` }} />
+            <div className="bg-slate-600 transition-all duration-500" style={{ width: `${neutralWidth}%` }} />
+            <div className="bg-rose-500 transition-all duration-500" style={{ width: `${failWidth}%` }} />
           </div>
         </div>
 
         {/* 1 / X / 2 Odds Strip */}
-        <div className="num-tabular grid grid-cols-3 gap-2 rounded-xl border border-slate-800/90 bg-slate-950/80 p-2 text-center text-[11px]">
+        <div className="num-tabular grid grid-cols-3 gap-2 rounded-xl border border-slate-800/90 bg-slate-950/80 p-1.5 text-center text-[11px]">
           <div className="rounded-lg bg-slate-900/60 py-1">
             <span className="text-slate-400">1:</span>{' '}
             <span className="font-extrabold text-white">{Number(match.o1).toFixed(2)}</span>
@@ -218,7 +254,7 @@ export function MatchCard({
           <div className="min-w-0 flex items-center gap-1.5 text-[10px] text-slate-400">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/80" />
             <span className="truncate">
-              {match.dataSource || 'Football.com · Verified'}
+              {match.dataSource || 'Football.com · Verified'} · Vig {match.overround}%
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">

@@ -7,7 +7,8 @@ export function AuditModal({ match, onClose }) {
   if (!match) return null;
 
   const passCount = match.engines.filter((e) => e.vote === 'PASS').length;
-  const warnCount = match.engines.length - passCount;
+  const neutralCount = match.engines.filter((e) => e.vote === 'NEUTRAL').length;
+  const failCount = match.engines.filter((e) => e.vote === 'FAIL').length;
 
   return (
     <div
@@ -15,7 +16,7 @@ export function AuditModal({ match, onClose }) {
       onClick={onClose}
     >
       <div
-        className="glass-panel max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl p-5 sm:p-6 shadow-2xl scrollbar-thin"
+        className="glass-panel max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl p-5 sm:p-6 shadow-2xl scrollbar-thin space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
@@ -26,8 +27,11 @@ export function AuditModal({ match, onClose }) {
             <h3 className="mt-1 text-lg font-black text-white">
               {match.match} — {match.pick} @ {Number(match.pickOdd).toFixed(2)}
             </h3>
-            <p className="text-xs text-slate-400">
-              {match.date} · {match.time} · Consensus {match.consensus}/21 Engines ({passCount} PASS, {warnCount} WARN) · Overround {match.overround}%
+            <p className="num-tabular text-xs text-slate-400">
+              {match.date} · {match.time} · Honest 21-Engine Audit:{' '}
+              <span className="text-emerald-300 font-semibold">{passCount} PASS</span>,{' '}
+              <span className="text-slate-300 font-semibold">{neutralCount} NEUTRAL</span>,{' '}
+              <span className="text-rose-300 font-semibold">{failCount} FAIL</span> · Overround {match.overround}%
             </p>
           </div>
           <button
@@ -39,26 +43,75 @@ export function AuditModal({ match, onClose }) {
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
-          {match.engines.map((eng) => (
-            <div key={eng.id} className="rounded-xl border border-slate-800 bg-slate-950/85 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-extrabold text-emerald-300">
-                  {eng.id} · {eng.name}
-                </span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                    eng.vote === 'PASS'
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-amber-500/20 text-amber-300'
-                  }`}
-                >
-                  {eng.vote}
-                </span>
-              </div>
-              <p className="mt-1 text-slate-400">{eng.note}</p>
+        {/* Dixon-Coles Quantitative Summary */}
+        {match.quant && (
+          <div className="num-tabular grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3">
+              <p className="text-[10px] font-bold uppercase text-slate-400">Dixon-Coles xG</p>
+              <p className="mt-1 text-sm font-black text-white">
+                {match.quant.lambdaH} – {match.quant.lambdaA}
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Top: {match.quant.topScores.map((s) => `${s.score} (${s.pct}%)`).join(', ')}
+              </p>
             </div>
-          ))}
+            <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3">
+              <p className="text-[10px] font-bold uppercase text-slate-400">Model vs Fair Odd</p>
+              <p className="mt-1 text-sm font-black text-emerald-300">
+                {match.modelProbPct}% (@{Number(match.fairOdd).toFixed(2)})
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Vig-Free Implied: {match.vigFreePickProb}%
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3">
+              <p className="text-[10px] font-bold uppercase text-slate-400">Expected Value (EV)</p>
+              <p
+                className={`mt-1 text-sm font-black ${
+                  match.evPct >= 2 ? 'text-emerald-300' : match.evPct >= 0 ? 'text-sky-300' : 'text-rose-300'
+                }`}
+              >
+                {match.evPct >= 0 ? '+' : ''}
+                {match.evPct}%
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Edge vs Vig-Free: {match.modelEdgePct >= 0 ? '+' : ''}
+                {match.modelEdgePct}%
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3">
+              <p className="text-[10px] font-bold uppercase text-slate-400">Quarter-Kelly Stake</p>
+              <p className="mt-1 text-sm font-black text-teal-300">
+                {match.kellyStakePct > 0 ? `${match.kellyStakePct}% Bankroll` : '0.0% (NO BET)'}
+              </p>
+              <p className="text-[10px] text-slate-400">Capped at 3.0% · Floor ≥1.16</p>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+          {match.engines.map((eng) => {
+            const badgeStyle =
+              eng.vote === 'PASS'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
+                : eng.vote === 'NEUTRAL'
+                ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                : 'bg-rose-500/20 text-rose-300 border border-rose-500/35';
+
+            return (
+              <div key={eng.id} className="rounded-xl border border-slate-800 bg-slate-950/85 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold text-emerald-300">
+                    {eng.id} · {eng.name}
+                  </span>
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${badgeStyle}`}>
+                    {eng.vote}
+                  </span>
+                </div>
+                <p className="mt-1 text-slate-400">{eng.note}</p>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

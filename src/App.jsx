@@ -59,10 +59,14 @@ export default function App() {
   const [streamState, setStreamState] = useState('CONNECTING');
   const [syncCount, setSyncCount] = useState(0);
   const [lastSyncMs, setLastSyncMs] = useState(null);
+  const [ledgerStorageMode, setLedgerStorageMode] = useState('LOCAL_PERSISTENT_JSON');
   const [liveFeedStatus, setLiveFeedStatus] = useState({
     espn: 'CONNECTING',
+    standings: 'SYNCING',
     footballCom: 'VERIFIED_SYNC',
     footyMetrics: 'VERIFIED_SYNC',
+    apiFootball: 'STANDBY',
+    pinnacleSharp: 'STANDBY',
   });
 
   const [selectedLeague, setSelectedLeague] = useState('ALL');
@@ -121,6 +125,13 @@ export default function App() {
 
       saveSlates(today.isoDate, updatedMatches, tomorrow.isoDate, mergedTomorrow);
 
+      // Persist updated ledger entries (including closing odds & settlements) to backend
+      fetch('/api/ledger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entries: syncedHistory }),
+      }).catch(() => {});
+
       if (newlySettledCount > 0) {
         showToast(
           `${newlySettledCount} finished match(es) auto-settled in real time into the Ledger.`
@@ -134,7 +145,7 @@ export default function App() {
     [showToast]
   );
 
-  // Load persisted initial slates & sync ledger on mount
+  // Load persisted initial slates & sync with backend persistent ledger on mount
   useEffect(() => {
     const initial = loadInitialSlates();
     const { history: syncedHistory, updatedMatches } = syncHistoryLedger(initial.todayMatches);
@@ -142,6 +153,25 @@ export default function App() {
     setTodayMatches(updatedMatches);
     setTomorrowMatches(initial.tomorrowMatches);
     setHistory(syncedHistory);
+
+    fetch('/api/ledger')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        if (data.metrics?.storageMode) setLedgerStorageMode(data.metrics.storageMode);
+        const { history: mergedHist } = syncHistoryLedger(
+          updatedMatches,
+          Date.now(),
+          data.entries || []
+        );
+        setHistory(mergedHist);
+        fetch('/api/ledger', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entries: mergedHist }),
+        }).catch(() => {});
+      })
+      .catch(() => {});
   }, []);
 
   // Connect to live real-time mission stream (SSE locally, live 30s cloud snapshot sync on Vercel)
@@ -614,8 +644,13 @@ export default function App() {
               <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                 ESPN LIVE: {liveFeedStatus.espn}
               </span>
+              {liveFeedStatus.standings && (
+                <span className="rounded-md border border-teal-500/30 bg-teal-500/10 px-2 py-0.5 text-[10px] font-bold text-teal-300">
+                  STANDINGS: {liveFeedStatus.standings}
+                </span>
+              )}
               <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300">
-                FOOTBALL.COM · FOOTYMETRICS
+                DIXON-COLES POISSON · EV · KELLY
               </span>
             </div>
           </div>
@@ -958,6 +993,7 @@ export default function App() {
         <div id="ledger-section">
           <HistoryLedgerSection
             history={history}
+            storageMode={ledgerStorageMode}
             lastCheckClock={utcToday.shortClock}
             onSyncNow={() => handleSyncFromBookmakers(true)}
             onResetLedger={handleResetLedger}

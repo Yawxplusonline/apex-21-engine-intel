@@ -1,4 +1,8 @@
-// Real-time live football data aggregator (ESPN Live Scoreboards + Verified Daily Fixtures)
+// Real-time live football data aggregator & quant enricher:
+// - ESPN Live Scoreboards + Standings (real GF/GA/PPG) + Match Summaries (real last-5 rest hours, venues, lineups, referees)
+// - Optional silent server-side API-Football v3 (all 17 leagues) & The Odds API (Pinnacle sharp benchmark)
+
+import { fetchApiFootballForDate, fetchPinnacleSharpOdds } from './providers.js';
 
 const SYSTEM_ESPN_SLUGS = [
   { slug: 'all', defaultLeague: null },
@@ -10,6 +14,8 @@ const SYSTEM_ESPN_SLUGS = [
   { slug: 'ger.dfb_pokal', defaultLeague: 'verified', label: 'Verified Targets · DFB-Pokal' },
   { slug: 'ita.coppa_italia', defaultLeague: 'verified', label: 'Verified Targets · Coppa Italia' },
 ];
+
+const STANDINGS_SLUGS = ['ger.1', 'ita.1', 'eng.1', 'esp.1', 'fra.1', 'arg.1', 'rsa.1', 'gha.1'];
 
 const VERIFIED_TARGET_PATTERNS = [
   'manchester city', 'barcelona', 'real madrid', 'liverpool', 'arsenal',
@@ -40,10 +46,22 @@ function canonicalTeamName(name) {
   return clean;
 }
 
+function teamKey(name) {
+  return canonicalTeamName(name)
+    .toLowerCase()
+    .replace(/\b(fc|sc|ac|cf|cd|as|cr|ir|usm|js|mc|bsc|ik|if)\b/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 export function normalizeMatchKey(matchStr, isoDate) {
   const norm = String(matchStr || '')
     .toLowerCase()
-    .replace(/\b(fc|sc|ac|cf|cd|as|cr|ir|usm|js|mc|bsc|ik|if)\b/g, '')
+    .replace(/\binternazionale\b/g, 'inter milan')
+    .replace(/\bbayern m[uü]nchen\b/g, 'bayern munich')
+    .replace(/\bhertha berlin\b/g, 'hertha')
+    .replace(/\bhertha bsc\b/g, 'hertha')
+    .replace(/\b(fc|sc|ac|cf|cd|as|cr|ir|usm|js|mc|bsc|ik|if|nouakchott)\b/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
   return `${isoDate}::${norm}`;
@@ -69,7 +87,6 @@ function formToPpg(formStr) {
 
 function isTargetClub(name) {
   const lower = String(name || '').toLowerCase();
-  // Exclude youth / women's / U17 teams from senior verified club targets
   if (/\b(u17|u18|u19|u20|u21|u23|women|femenino|femminile)\b/i.test(lower)) return false;
   return VERIFIED_TARGET_PATTERNS.some((p) => lower.includes(p));
 }
@@ -114,7 +131,159 @@ function getUtcDateParts(dayOffset = 0, nowMs = Date.now()) {
   return { isoDate, compactDate, displayDate };
 }
 
-function parseEspnEvent(ev, slugInfo, dateInfo) {
+// --- Standings Cache (15 min TTL) ---
+let standingsCache = { fetchedAt: 0, byTeam: new Map() };
+
+async function getTeamStandingsMap() {
+  if (Date.now() - standingsCache.fetchedAt < 15 * 60000 && standingsCache.byTeam.size > 0) {
+    return standingsCache.byTeam;
+  }
+
+  const byTeam = new Map();
+  await Promise.allSettled(
+    STANDINGS_SLUGS.map(async (slug) => {
+      const res = await fetch(
+        `https://site.api.espn.com/apis/v2/sports/soccer/${slug}/standings`,
+        { signal: AbortSignal.timeout(6000) }
+      );
+      if (!res.ok) return;
+      const json = await res.json();
+      const entries = json.children?.[0]?.standings?.entries || [];
+      for (const entry of entries) {
+        const name = entry.team?.displayName || entry.team?.name;
+        if (!name) continue;
+        const statMap = {};
+        for (const st of entry.stats || []) {
+          statMap[st.abbreviation || st.name] = Number(st.value);
+        }
+        const gp = statMap.GP || statMap.gamesPlayed || 0;
+        const gf = statMap.F ?? statMap.pointsFor ?? 0;
+        const ga = statMap.A ?? statMap.pointsAgainst ?? 0;
+        const pts = statMap.P ?? statMap.points ?? 0;
+        if (gp > 0) {
+          byTeam.set(teamKey(name), {
+            gp,
+            gfPerGame: Number((gf / gp).toFixed(2)),
+            gaPerGame: Number((ga / gp).toFixed(2)),
+            ppg: Number((pts / gp).toFixed(2)),
+          });
+        }
+      }
+    })
+  );
+
+  if (byTeam.size > 0) {
+    standingsCache = { fetchedAt: Date.now(), byTeam };
+  }
+  return standingsCache.byTeam;
+}
+
+// --- Match Summary Cache (5 min TTL) for Rest Hours, Last-5 GF/GA, Venue, Referee, Lineups ---
+const summaryCache = new Map();
+
+function parseLastFiveStats(events = [], kickoffIso) {
+  if (!Array.isArray(events) || events.length === 0) return {};
+  const koMs = Date.parse(kickoffIso);
+  let latestMs = 0;
+  let totalGf = 0;
+  let totalGa = 0;
+  let counted = 0;
+
+  for (const ev of events.slice(0, 5)) {
+    const dtMs = Date.parse(ev.gameDate || '');
+    if (!Number.isNaN(dtMs) && dtMs < koMs && dtMs > latestMs) {
+      latestMs = dtMs;
+    }
+    const m = String(ev.score || '').match(/(\d+)\s*[-:]\s*(\d+)/);
+    if (m) {
+      // ESPN lastFiveGames lists score as teamGoals-oppGoals or high-low depending on gameResult;
+      // use gameResult ('W','D','L') to orient GF/GA accurately
+      const a = parseInt(m[1], 10);
+      const b = parseInt(m[2], 10);
+      const res = String(ev.gameResult || '').toUpperCase();
+      let gf = a;
+      let ga = b;
+      if (res === 'W' && a < b) {
+        gf = b;
+        ga = a;
+      } else if (res === 'L' && a > b) {
+        gf = b;
+        ga = a;
+      }
+      totalGf += gf;
+      totalGa += ga;
+      counted += 1;
+    }
+  }
+
+  const restHours =
+    latestMs > 0 && !Number.isNaN(koMs)
+      ? Math.max(24, Math.min(360, Math.round((koMs - latestMs) / 3600000)))
+      : null;
+
+  return {
+    restHours,
+    l5GfPerGame: counted > 0 ? Number((totalGf / counted).toFixed(2)) : null,
+    l5GaPerGame: counted > 0 ? Number((totalGa / counted).toFixed(2)) : null,
+  };
+}
+
+async function enrichMatchFromEspnSummary(matchItem) {
+  if (!matchItem?.espnEventId || !matchItem?.espnSummarySlug) return matchItem;
+  const cacheKey = `${matchItem.espnSummarySlug}:${matchItem.espnEventId}`;
+  const cached = summaryCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < 5 * 60000) {
+    return { ...matchItem, ...cached.data };
+  }
+
+  try {
+    const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${matchItem.espnSummarySlug}/summary?event=${matchItem.espnEventId}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(5500) });
+    if (!res.ok) return matchItem;
+    const s = await res.json();
+
+    const venueName = s.gameInfo?.venue?.fullName || '';
+    const venueCity = s.gameInfo?.venue?.address?.city || '';
+    const refereeName = s.gameInfo?.officials?.[0]?.displayName || '';
+    const lineupsConfirmed = Array.isArray(s.rosters)
+      ? s.rosters.some((r) => Array.isArray(r.roster) && r.roster.length >= 11)
+      : false;
+
+    const [homeName = '', awayName = ''] = String(matchItem.match || '').split(/\s+vs\s+/i);
+    const l5List = Array.isArray(s.lastFiveGames) ? s.lastFiveGames : [];
+    const homeL5 = l5List.find((t) => teamKey(t.team?.displayName) === teamKey(homeName)) || l5List[0];
+    const awayL5 = l5List.find((t) => teamKey(t.team?.displayName) === teamKey(awayName)) || l5List[1];
+
+    const hStats = parseLastFiveStats(homeL5?.events, matchItem.kickoffUtc);
+    const aStats = parseLastFiveStats(awayL5?.events, matchItem.kickoffUtc);
+
+    // Blend standings (60%) + last 5 games (40%) if both exist
+    const blend = (st, l5) => {
+      if (Number.isFinite(st) && Number.isFinite(l5)) return Number((0.6 * st + 0.4 * l5).toFixed(2));
+      return Number.isFinite(st) ? st : Number.isFinite(l5) ? l5 : undefined;
+    };
+
+    const data = {
+      venueName: venueName || matchItem.venueName,
+      venueCity: venueCity || matchItem.venueCity,
+      refereeName: refereeName || matchItem.refereeName,
+      lineupsConfirmed: Boolean(lineupsConfirmed || matchItem.lineupsConfirmed),
+      restHoursHome: hStats.restHours ?? matchItem.restHoursHome,
+      restHoursAway: aStats.restHours ?? matchItem.restHoursAway,
+      gfPerGameH: blend(matchItem.gfPerGameH, hStats.l5GfPerGame),
+      gaPerGameH: blend(matchItem.gaPerGameH, hStats.l5GaPerGame),
+      gfPerGameA: blend(matchItem.gfPerGameA, aStats.l5GfPerGame),
+      gaPerGameA: blend(matchItem.gaPerGameA, aStats.l5GaPerGame),
+    };
+
+    summaryCache.set(cacheKey, { fetchedAt: Date.now(), data });
+    return { ...matchItem, ...data };
+  } catch {
+    return matchItem;
+  }
+}
+
+function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
   const comp = ev.competitions?.[0];
   if (!comp || !Array.isArray(comp.competitors) || comp.competitors.length < 2) return null;
 
@@ -123,10 +292,13 @@ function parseEspnEvent(ev, slugInfo, dateInfo) {
   const homeName = canonicalTeamName(homeComp.team?.displayName || homeComp.team?.name);
   const awayName = canonicalTeamName(awayComp.team?.displayName || awayComp.team?.name);
 
-  // Exclude national youth matches like Algeria U17 vs Venezuela U17
   if (/\b(u17|u18|u19|u20|u21|u23|women)\b/i.test(`${homeName} ${awayName}`)) return null;
 
-  const leagueTagFromOdds = comp.odds?.[0]?.moneyline?.home?.close?.link?.tracking?.tags?.league || '';
+  const leagueTagFromOdds =
+    comp.odds?.[0]?.moneyline?.home?.close?.link?.tracking?.tags?.league || '';
+  const summarySlug =
+    slugInfo.slug !== 'all' ? slugInfo.slug : leagueTagFromOdds || '';
+
   const leagueNameFromEvent =
     slugInfo.label ||
     (leagueTagFromOdds === 'ger.dfb_pokal'
@@ -177,7 +349,7 @@ function parseEspnEvent(ev, slugInfo, dateInfo) {
   const kickoffHHMM = kickoffIso.slice(11, 16);
 
   const stType = comp.status?.type || {};
-  const state = stType.state || 'pre'; // 'pre' | 'in' | 'post'
+  const state = stType.state || 'pre';
   const isFinished = state === 'post' || Boolean(stType.completed);
   const isLive = state === 'in';
   const liveClock = comp.status?.displayClock || stType.shortDetail || '';
@@ -185,7 +357,10 @@ function parseEspnEvent(ev, slugInfo, dateInfo) {
   const awayScore = awayComp.score ?? '0';
   const scoreStr = isFinished || isLive ? `${homeScore} - ${awayScore}` : undefined;
 
-  const isCup = /pokal|coppa|cup|copa|trophy/i.test(`${leagueTagFromOdds} ${detected.label}`) && detected.id === 'verified';
+  const isCup =
+    /pokal|coppa|cup|copa|trophy/i.test(`${leagueTagFromOdds} ${detected.label}`) &&
+    detected.id === 'verified';
+
   const homeIsTarget = isTargetClub(homeName);
   const awayIsTarget = isTargetClub(awayName);
   const hasRealOdds = Boolean(o1 && ox && o2);
@@ -193,8 +368,16 @@ function parseEspnEvent(ev, slugInfo, dateInfo) {
   const defaultOx = !hasRealOdds && awayIsTarget && !homeIsTarget ? 3.40 : 3.30;
   const defaultO2 = !hasRealOdds && awayIsTarget && !homeIsTarget ? 1.88 : 3.70;
 
+  const homeStanding = standingsMap.get(teamKey(homeName));
+  const awayStanding = standingsMap.get(teamKey(awayName));
+
+  const ppgH = homeStanding?.ppg ?? formToPpg(homeComp.form) ?? 1.75;
+  const ppgA = awayStanding?.ppg ?? formToPpg(awayComp.form) ?? 1.25;
+
   return {
     id: `espn-${ev.id}`,
+    espnEventId: ev.id,
+    espnSummarySlug: summarySlug,
     league: detected.id,
     leagueLabel: detected.label,
     match: `${homeName} vs ${awayName}`,
@@ -206,15 +389,17 @@ function parseEspnEvent(ev, slugInfo, dateInfo) {
     ox: ox || defaultOx,
     o2: o2 || defaultO2,
     openPickOdd: openPickOdd || undefined,
-    ppgH: formToPpg(homeComp.form) ?? 1.75,
-    ppgA: formToPpg(awayComp.form) ?? 1.25,
+    ppgH,
+    ppgA,
+    gfPerGameH: homeStanding?.gfPerGame,
+    gaPerGameH: homeStanding?.gaPerGame,
+    gfPerGameA: awayStanding?.gfPerGame,
+    gaPerGameA: awayStanding?.gaPerGame,
     homeForm: homeComp.form || '',
     awayForm: awayComp.form || '',
     homeLogo: homeComp.team?.logo || '',
     awayLogo: awayComp.team?.logo || '',
-    xgDiffH: formToPpg(homeComp.form) && formToPpg(awayComp.form)
-      ? Number(((formToPpg(homeComp.form) - formToPpg(awayComp.form)) * 0.6).toFixed(2))
-      : 0.4,
+    xgDiffH: Number(((ppgH - ppgA) * 0.6).toFixed(2)),
     context: isCup ? 'CUP_VARIANCE' : 'OPTIMAL',
     isFinished,
     isLive,
@@ -225,7 +410,7 @@ function parseEspnEvent(ev, slugInfo, dateInfo) {
   };
 }
 
-async function fetchEspnForDate(dateInfo) {
+async function fetchEspnForDate(dateInfo, standingsMap, pinnacleMap) {
   const results = await Promise.allSettled(
     SYSTEM_ESPN_SLUGS.map(async (slugInfo) => {
       const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slugInfo.slug}/scoreboard?dates=${dateInfo.compactDate}`;
@@ -233,7 +418,9 @@ async function fetchEspnForDate(dateInfo) {
       if (!res.ok) return [];
       const data = await res.json();
       const events = Array.isArray(data.events) ? data.events : [];
-      return events.map((ev) => parseEspnEvent(ev, slugInfo, dateInfo)).filter(Boolean);
+      return events
+        .map((ev) => parseEspnEvent(ev, slugInfo, dateInfo, standingsMap))
+        .filter(Boolean);
     })
   );
 
@@ -243,34 +430,68 @@ async function fetchEspnForDate(dateInfo) {
     for (const item of r.value) {
       const key = normalizeMatchKey(item.match, item.isoDate);
       const prev = byKey.get(key);
-      // Prefer specific league slug over generic 'all', or item with real odds/logos
-      if (!prev || (!prev.homeLogo && item.homeLogo) || (prev.dataSource === 'ESPN Live Feed' && item.dataSource.includes('·'))) {
+      if (
+        !prev ||
+        (!prev.espnSummarySlug && item.espnSummarySlug) ||
+        (!prev.homeLogo && item.homeLogo) ||
+        (prev.dataSource === 'ESPN Live Feed' && item.dataSource.includes('·'))
+      ) {
         byKey.set(key, item);
       }
     }
   }
-  return Array.from(byKey.values());
+
+  // Enrich active/upcoming matches with ESPN Summary (real rest hours, last-5 GF/GA, venues, lineups, referees)
+  const list = Array.from(byKey.values());
+  const enriched = await Promise.all(
+    list.slice(0, 12).map((item) => enrichMatchFromEspnSummary(item))
+  );
+  const combined = [...enriched, ...list.slice(12)];
+
+  // Attach Pinnacle sharp benchmark if The Odds API is active
+  if (pinnacleMap && pinnacleMap.size > 0) {
+    for (const item of combined) {
+      const pin = pinnacleMap.get(String(item.match || '').toLowerCase());
+      if (pin) {
+        item.pinnaclePickOdd = item.o2 < item.o1 ? pin.ox2 : pin.o1x;
+      }
+    }
+  }
+
+  return combined;
 }
 
 export async function fetchRealtimeSnapshot(nowMs = Date.now()) {
   const todayInfo = getUtcDateParts(0, nowMs);
   const tomorrowInfo = getUtcDateParts(1, nowMs);
-  const [todayLive, tomorrowLive] = await Promise.all([
-    fetchEspnForDate(todayInfo),
-    fetchEspnForDate(tomorrowInfo),
+
+  const [standingsMap, pinnacleRes, apiFbToday, apiFbTomorrow] = await Promise.all([
+    getTeamStandingsMap(),
+    fetchPinnacleSharpOdds(),
+    fetchApiFootballForDate(todayInfo.isoDate, todayInfo.displayDate),
+    fetchApiFootballForDate(tomorrowInfo.isoDate, tomorrowInfo.displayDate),
   ]);
+
+  const [espnToday, espnTomorrow] = await Promise.all([
+    fetchEspnForDate(todayInfo, standingsMap, pinnacleRes.byMatch),
+    fetchEspnForDate(tomorrowInfo, standingsMap, pinnacleRes.byMatch),
+  ]);
+
   return {
     syncCount: 1,
     lastSyncUtc: new Date(nowMs).toISOString(),
     status: 'LIVE',
     todayIso: todayInfo.isoDate,
     tomorrowIso: tomorrowInfo.isoDate,
-    todayLiveFixtures: todayLive,
-    tomorrowLiveFixtures: tomorrowLive,
+    todayLiveFixtures: [...espnToday, ...apiFbToday.fixtures],
+    tomorrowLiveFixtures: [...espnTomorrow, ...apiFbTomorrow.fixtures],
     feeds: {
       espn: 'ONLINE',
+      standings: standingsMap.size > 0 ? `${standingsMap.size} CLUBS` : 'SYNCING',
       footballCom: 'VERIFIED_SYNC',
       footyMetrics: 'VERIFIED_SYNC',
+      apiFootball: apiFbToday.active ? 'ONLINE' : 'STANDBY',
+      pinnacleSharp: pinnacleRes.active ? 'ONLINE' : 'STANDBY',
     },
     error: null,
   };
@@ -288,8 +509,11 @@ export class RealtimeMissionEngine {
       tomorrowLiveFixtures: [],
       feeds: {
         espn: 'CONNECTING',
+        standings: 'SYNCING',
         footballCom: 'VERIFIED_SYNC',
         footyMetrics: 'VERIFIED_SYNC',
+        apiFootball: 'STANDBY',
+        pinnacleSharp: 'STANDBY',
       },
       error: null,
     };
@@ -332,29 +556,12 @@ export class RealtimeMissionEngine {
     if (this.isSyncing) return this.snapshot;
     this.isSyncing = true;
     const nowMs = Date.now();
-    const todayInfo = getUtcDateParts(0, nowMs);
-    const tomorrowInfo = getUtcDateParts(1, nowMs);
 
     try {
-      const [todayLive, tomorrowLive] = await Promise.all([
-        fetchEspnForDate(todayInfo),
-        fetchEspnForDate(tomorrowInfo),
-      ]);
-
+      const fresh = await fetchRealtimeSnapshot(nowMs);
       this.snapshot = {
+        ...fresh,
         syncCount: this.snapshot.syncCount + 1,
-        lastSyncUtc: new Date(nowMs).toISOString(),
-        status: 'LIVE',
-        todayIso: todayInfo.isoDate,
-        tomorrowIso: tomorrowInfo.isoDate,
-        todayLiveFixtures: todayLive,
-        tomorrowLiveFixtures: tomorrowLive,
-        feeds: {
-          espn: 'ONLINE',
-          footballCom: 'VERIFIED_SYNC',
-          footyMetrics: 'VERIFIED_SYNC',
-        },
-        error: null,
       };
       this.broadcast('snapshot', this.snapshot);
     } catch (err) {

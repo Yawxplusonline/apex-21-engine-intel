@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { BarChart3, RefreshCw, Trash2 } from 'lucide-react';
+import { computeBrierScore, computeClvPct } from '../engine/quant.js';
 
 export function HistoryLedgerSection({
   history,
+  storageMode = 'LOCAL_PERSISTENT_JSON',
   lastCheckClock,
   onSyncNow,
   onResetLedger,
@@ -15,10 +17,23 @@ export function HistoryLedgerSection({
   const won = history.filter((h) => h.status === 'WON');
   const lost = history.filter((h) => h.status === 'LOST');
   const pending = history.filter((h) => h.status === 'PENDING');
-  const totalSettled = won.length + lost.length;
+  const settled = [...won, ...lost];
+  const totalSettled = settled.length;
   const winRate = totalSettled > 0 ? ((won.length / totalSettled) * 100).toFixed(1) : '0.0';
   const netUnits =
     won.reduce((acc, h) => acc + (Number(h.odd) - 1) * 100, 0) - lost.length * 100;
+  const totalStaked = totalSettled * 100;
+  const roiPct = totalStaked > 0 ? ((netUnits / totalStaked) * 100).toFixed(2) : '0.00';
+
+  const clvValues = settled
+    .map((h) => computeClvPct(h.odd, h.closingOdd))
+    .filter((v) => v !== null);
+  const avgClvPct =
+    clvValues.length > 0
+      ? (clvValues.reduce((a, b) => a + b, 0) / clvValues.length).toFixed(2)
+      : null;
+
+  const brierScore = computeBrierScore(settled);
 
   const rows = history.filter((h) => (filterVal === 'ALL' ? true : h.status === filterVal));
 
@@ -47,25 +62,27 @@ export function HistoryLedgerSection({
   }
 
   return (
-    <section className="glass-panel rounded-2xl p-4 sm:p-5">
+    <section className="glass-panel rounded-2xl p-5 space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-extrabold uppercase tracking-wide text-white">
-            Win / Loss History &amp; Settlement Ledger
-          </h2>
-          <p className="text-xs text-slate-400">
-            Finished matches are automatically graded{' '}
-            <span className="text-emerald-300 font-semibold">WON</span> or{' '}
-            <span className="text-rose-300 font-semibold">LOST</span> and counted toward Win Rate % &amp; Net P/L (100u flat stake).
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-extrabold uppercase tracking-wide text-white flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-emerald-400" />
+              Win / Loss History, CLV &amp; Quant Calibration Ledger
+            </h2>
+            <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+              {storageMode.replace(/_/g, ' ')}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Tracks Opening → Tip → Closing Odds for true{' '}
+            <span className="text-emerald-300 font-semibold">CLV %</span>,{' '}
+            <span className="text-sky-300 font-semibold">ROI %</span>, and{' '}
+            <span className="text-purple-300 font-semibold">Brier Calibration Score</span> automatically.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 font-bold text-emerald-300">
-            {won.length}W - {lost.length}L · Win Rate: {winRate}% · Net:{' '}
-            {netUnits >= 0 ? '+' : ''}
-            {netUnits.toFixed(0)}u
-          </span>
           <select
             value={filterVal}
             onChange={(e) => setFilterVal(e.target.value)}
@@ -87,7 +104,43 @@ export function HistoryLedgerSection({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 sm:flex-row sm:items-center">
+      {/* Quant Calibration & CLV Telemetry Strip */}
+      <div className="num-tabular grid grid-cols-2 gap-2.5 sm:grid-cols-5 text-xs">
+        <div className="rounded-xl border border-slate-800 bg-slate-950/85 p-3">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Record &amp; Win Rate</p>
+          <p className="mt-1 text-base font-black text-emerald-300">
+            {won.length}W–{lost.length}L ({winRate}%)
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-950/85 p-3">
+          <p className="text-[10px] font-bold uppercase text-slate-400">ROI % (100u Flat)</p>
+          <p className={`mt-1 text-base font-black ${Number(roiPct) >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+            {Number(roiPct) >= 0 ? '+' : ''}
+            {roiPct}%
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-950/85 p-3">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Avg Closing Line Value</p>
+          <p className={`mt-1 text-base font-black ${avgClvPct !== null && Number(avgClvPct) >= 0 ? 'text-sky-300' : 'text-amber-300'}`}>
+            {avgClvPct !== null ? `${Number(avgClvPct) >= 0 ? '+' : ''}${avgClvPct}%` : '--'}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-950/85 p-3">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Brier Score (&lt;0.18 Sharp)</p>
+          <p className="mt-1 text-base font-black text-purple-300">
+            {brierScore !== null ? brierScore.toFixed(4) : '--'}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-950/85 p-3 col-span-2 sm:col-span-1">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Net Units P/L</p>
+          <p className={`mt-1 text-base font-black ${netUnits >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+            {netUnits >= 0 ? '+' : ''}
+            {netUnits.toFixed(0)}u
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 sm:flex-row sm:items-center">
         <div className="flex items-start gap-2.5 sm:items-center">
           <span className="relative mt-1 flex h-2.5 w-2.5 shrink-0 sm:mt-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -95,10 +148,10 @@ export function HistoryLedgerSection({
           </span>
           <div>
             <p className="text-xs font-extrabold uppercase tracking-wide text-emerald-300">
-              Automatic Results Logger &amp; Auto-Settlement Active
+              Automatic Results Logger &amp; Closing-Line Snapshotting Active
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-300">
-              Auto-Settlement Active · {totalSettled} Settled in History · {pending.length} Pending · Last check {lastCheckClock}
+            <p className="num-tabular mt-0.5 text-[11px] text-slate-300">
+              {totalSettled} Settled in History · {pending.length} Pending · Last check {lastCheckClock}
             </p>
           </div>
         </div>
@@ -112,7 +165,7 @@ export function HistoryLedgerSection({
         </button>
       </div>
 
-      <div className="mt-4 space-y-3">
+      <div className="space-y-3">
         {sortedGroups.length === 0 ? (
           <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-4 text-center text-xs text-slate-400">
             No ledger entries matching filter &quot;{filterVal}&quot;.
@@ -137,11 +190,11 @@ export function HistoryLedgerSection({
                     <h3 className="text-xs font-black uppercase tracking-wider text-white">
                       {group.displayDate}
                     </h3>
-                    <span className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+                    <span className="num-tabular rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-slate-300">
                       {group.items.length} Match{group.items.length === 1 ? '' : 'es'}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                  <div className="num-tabular flex flex-wrap items-center gap-2 text-[11px] font-bold">
                     <span className="text-emerald-300">
                       {gWon.length}W - {gLost.length}L
                     </span>
@@ -163,6 +216,7 @@ export function HistoryLedgerSection({
                         : h.status === 'LOST'
                         ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
                         : 'border-amber-500/40 bg-amber-500/15 text-amber-300';
+                    const clv = computeClvPct(h.odd, h.closingOdd);
 
                     return (
                       <div
@@ -171,7 +225,7 @@ export function HistoryLedgerSection({
                       >
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-slate-400">{h.time || ''}</span>
+                            <span className="num-tabular font-bold text-slate-400">{h.time || ''}</span>
                             <span className="rounded bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-slate-300">
                               {h.leagueLabel}
                             </span>
@@ -180,12 +234,34 @@ export function HistoryLedgerSection({
                                 {h.source}
                               </span>
                             )}
+                            {clv !== null && (
+                              <span
+                                className={`num-tabular rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                  clv >= 0
+                                    ? 'bg-sky-500/15 text-sky-300'
+                                    : 'bg-amber-500/15 text-amber-300'
+                                }`}
+                              >
+                                CLV {clv >= 0 ? '+' : ''}
+                                {clv}%
+                              </span>
+                            )}
+                            {h.stakePct > 0 && (
+                              <span className="num-tabular rounded bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-bold text-teal-300">
+                                Kelly {Number(h.stakePct).toFixed(1)}%
+                              </span>
+                            )}
                           </div>
                           <p className="mt-0.5 font-extrabold text-white">
                             {h.match} —{' '}
-                            <span className="text-emerald-300">
+                            <span className="num-tabular text-emerald-300">
                               {h.pick} @ {Number(h.odd).toFixed(2)}
                             </span>
+                            {h.closingOdd && (
+                              <span className="num-tabular ml-2 text-[10px] font-medium text-slate-400">
+                                (Close @{Number(h.closingOdd).toFixed(2)})
+                              </span>
+                            )}
                           </p>
                         </div>
 
@@ -216,7 +292,7 @@ export function HistoryLedgerSection({
                             </div>
                           ) : (
                             <>
-                              <span className="text-[11px] font-semibold text-slate-300">
+                              <span className="num-tabular text-[11px] font-semibold text-slate-300">
                                 {h.score || ''}
                               </span>
                               {h.status === 'PENDING' && (

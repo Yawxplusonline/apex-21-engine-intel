@@ -13,6 +13,8 @@ import {
   normalizeMatchKey,
 } from './analyzer.js';
 
+const ALL_VERIFIED_BANK = [...VERIFIED_TODAY_SYSTEM_SLATE, ...VERIFIED_TOMORROW_SYSTEM_SLATE];
+
 export function mergeLiveFixtures(baseList = [], liveList = []) {
   const byKey = new Map();
 
@@ -30,19 +32,32 @@ export function mergeLiveFixtures(baseList = [], liveList = []) {
     const prev = byKey.get(key);
 
     if (prev) {
-      // Enrich existing verified fixture with live logos, form, real-time score, clock, and live odds if available
       const merged = buildAnalyzedSystemMatch({
         ...prev,
         o1: live.dataSource?.includes('·') && live.o1 ? live.o1 : prev.o1,
         ox: live.dataSource?.includes('·') && live.ox ? live.ox : prev.ox,
         o2: live.dataSource?.includes('·') && live.o2 ? live.o2 : prev.o2,
         openPickOdd: live.openPickOdd || prev.openPickOdd,
+        pinnaclePickOdd: live.pinnaclePickOdd ?? prev.pinnaclePickOdd,
         homeLogo: live.homeLogo || prev.homeLogo,
         awayLogo: live.awayLogo || prev.awayLogo,
         homeForm: live.homeForm || prev.homeForm,
         awayForm: live.awayForm || prev.awayForm,
-        ppgH: live.homeForm ? live.ppgH : prev.ppgH,
-        ppgA: live.awayForm ? live.ppgA : prev.ppgA,
+        ppgH: live.homeForm || live.gfPerGameH !== undefined ? live.ppgH : prev.ppgH,
+        ppgA: live.awayForm || live.gfPerGameA !== undefined ? live.ppgA : prev.ppgA,
+        gfPerGameH: live.gfPerGameH ?? prev.gfPerGameH,
+        gaPerGameH: live.gaPerGameH ?? prev.gaPerGameH,
+        gfPerGameA: live.gfPerGameA ?? prev.gfPerGameA,
+        gaPerGameA: live.gaPerGameA ?? prev.gaPerGameA,
+        restHoursHome: live.restHoursHome ?? prev.restHoursHome,
+        restHoursAway: live.restHoursAway ?? prev.restHoursAway,
+        venueName: live.venueName || prev.venueName,
+        venueCity: live.venueCity || prev.venueCity,
+        refereeName: live.refereeName || prev.refereeName,
+        lineupsConfirmed: Boolean(live.lineupsConfirmed || prev.lineupsConfirmed),
+        earlyGoalPctHome: live.earlyGoalPctHome ?? prev.earlyGoalPctHome,
+        earlyGoalPctAway: live.earlyGoalPctAway ?? prev.earlyGoalPctAway,
+        h2hEarliestGoalMin: live.h2hEarliestGoalMin ?? prev.h2hEarliestGoalMin,
         isLive: Boolean(live.isLive),
         liveClock: live.liveClock || prev.liveClock,
         liveScore: live.liveScore || prev.liveScore,
@@ -61,10 +76,9 @@ export function mergeLiveFixtures(baseList = [], liveList = []) {
   );
 }
 
-export function buildTomorrowSlateForOffset(dayOffset = 1, nowMs = Date.now()) {
+export function buildVerifiedSlateForDate(dayOffset = 0, nowMs = Date.now()) {
   const targetInfo = getOffsetUtcInfo(dayOffset, nowMs);
-  // Strictly return ONLY fixtures explicitly verified for that exact ISO date (never fabricate placeholder games)
-  return VERIFIED_TOMORROW_SYSTEM_SLATE.filter((item) => item.isoDate === targetInfo.isoDate)
+  return ALL_VERIFIED_BANK.filter((item) => item.isoDate === targetInfo.isoDate)
     .map((item) =>
       buildAnalyzedSystemMatch({
         ...item,
@@ -73,6 +87,10 @@ export function buildTomorrowSlateForOffset(dayOffset = 1, nowMs = Date.now()) {
       })
     )
     .filter(Boolean);
+}
+
+export function buildTomorrowSlateForOffset(dayOffset = 1, nowMs = Date.now()) {
+  return buildVerifiedSlateForDate(dayOffset, nowMs);
 }
 
 export function loadInitialSlates(nowMs = Date.now()) {
@@ -98,7 +116,6 @@ export function loadInitialSlates(nowMs = Date.now()) {
   if (savedToday && savedToday.isoDate === today.isoDate && Array.isArray(savedToday.matches) && savedToday.matches.length > 0) {
     todayMatches = savedToday.matches.map(buildAnalyzedSystemMatch).filter(Boolean);
   } else if (savedTomorrow && savedTomorrow.isoDate === today.isoDate && Array.isArray(savedTomorrow.matches) && savedTomorrow.matches.length > 0) {
-    // Autonomous cold-start rollover: yesterday's Tomorrow slate became Today!
     todayMatches = savedTomorrow.matches
       .map((m) =>
         buildAnalyzedSystemMatch({
@@ -110,22 +127,15 @@ export function loadInitialSlates(nowMs = Date.now()) {
       .filter(Boolean);
   }
 
-  if (!todayMatches || todayMatches.length === 0) {
-    todayMatches = VERIFIED_TODAY_SYSTEM_SLATE.map((m) =>
-      buildAnalyzedSystemMatch({
-        ...m,
-        date: today.displayDate,
-        isoDate: today.isoDate,
-      })
-    ).filter(Boolean);
-  }
+  const verifiedToday = buildVerifiedSlateForDate(0, nowMs);
+  todayMatches = mergeLiveFixtures(verifiedToday, todayMatches || []);
 
   let tomorrowMatches = null;
   if (savedTomorrow && savedTomorrow.isoDate === tomorrow.isoDate && Array.isArray(savedTomorrow.matches) && savedTomorrow.matches.length > 0) {
     tomorrowMatches = savedTomorrow.matches.map(buildAnalyzedSystemMatch).filter(Boolean);
-  } else {
-    tomorrowMatches = buildTomorrowSlateForOffset(1, nowMs);
   }
+  const verifiedTomorrow = buildVerifiedSlateForDate(1, nowMs);
+  tomorrowMatches = mergeLiveFixtures(verifiedTomorrow, tomorrowMatches || []);
 
   saveSlates(today.isoDate, todayMatches, tomorrow.isoDate, tomorrowMatches);
 
@@ -151,7 +161,7 @@ export function saveSlates(todayIso, todayMatches, tomorrowIso, tomorrowMatches)
   }
 }
 
-export function syncHistoryLedger(todayMatches, nowMs = Date.now()) {
+export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntries = []) {
   let existing = [];
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
@@ -162,14 +172,21 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now()) {
 
   const byId = new Map();
 
-  // Always retain yesterday's verified settled ledger entries
+  // Retain verified settled history
   YESTERDAY_SETTLED_SLATE.forEach((item) => {
     byId.set(item.id, { ...item });
   });
 
-  // Retain previously persisted ledger entries
+  // Merge cloud/server persistent ledger entries
+  if (Array.isArray(remoteEntries)) {
+    remoteEntries.forEach((item) => {
+      if (item && item.id) byId.set(item.id, { ...item });
+    });
+  }
+
+  // Merge local persisted entries
   existing.forEach((item) => {
-    if (item && item.id && !String(item.id).startsWith('prev-nov29-')) {
+    if (item && item.id && !String(item.id).startsWith('prev-')) {
       byId.set(item.id, { ...item });
     }
   });
@@ -179,6 +196,13 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now()) {
     const phaseInfo = getMatchPhase(m, nowMs);
     const isDone = phaseInfo.phase === 'FINISHED';
     const prev = byId.get(m.id);
+
+    // Snapshot opening odd on first sight, lock tip odd, and keep updating closingOdd up to kickoff
+    const openingOdd = prev?.openingOdd || m.openPickOdd || m.pickOdd;
+    const tipOdd = prev?.odd || m.pickOdd;
+    const closingOdd = phaseInfo.phase === 'UPCOMING' ? m.pickOdd : prev?.closingOdd || m.pickOdd;
+    const modelProb = prev?.modelProb || m.modelProb || 0.78;
+    const stakePct = prev?.stakePct !== undefined ? prev.stakePct : m.kellyStakePct ?? 1.0;
 
     if (isDone) {
       const resolvedScore =
@@ -198,7 +222,11 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now()) {
         leagueLabel: m.leagueLabel,
         match: m.match,
         pick: m.pick,
-        odd: m.pickOdd,
+        odd: tipOdd,
+        openingOdd,
+        closingOdd,
+        modelProb,
+        stakePct,
         status: outcome,
         score: `${resolvedScore} (FT)`,
         source: m.federation ? m.federation.code : 'System League',
@@ -216,7 +244,11 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now()) {
       leagueLabel: m.leagueLabel,
       match: m.match,
       pick: m.pick,
-      odd: m.pickOdd,
+      odd: tipOdd,
+      openingOdd,
+      closingOdd,
+      modelProb,
+      stakePct,
       status: prev && prev.status && prev.status !== 'PENDING' ? prev.status : 'PENDING',
       score: phaseInfo.phase === 'LIVE' ? phaseInfo.label : 'Scheduled',
       source: m.federation ? m.federation.code : 'System League',

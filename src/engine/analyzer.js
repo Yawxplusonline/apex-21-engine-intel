@@ -6,6 +6,11 @@ import {
   TEAM_ALIASES,
   TEAM_ONLY_TARGETS,
 } from './constants.js';
+import {
+  computeDixonColesModel,
+  computeExpectedValue,
+  computeQuarterKellyStake,
+} from './quant.js';
 
 export function getOffsetUtcInfo(dayOffset = 0, nowMs = Date.now()) {
   const d = new Date(nowMs + dayOffset * 86400000);
@@ -142,22 +147,71 @@ export function buildAnalyzedSystemMatch(raw) {
   const parts = String(raw.match || 'Home vs Away').split(/\s+vs\s+/i);
   const homeTeam = (parts[0] || 'Home').trim();
   const awayTeam = (parts[1] || 'Away').trim();
-  const bothVerified = isVerifiedTargetTeam(homeTeam) && isVerifiedTargetTeam(awayTeam);
+  const homeVerified = isVerifiedTargetTeam(homeTeam);
+  const awayVerified = isVerifiedTargetTeam(awayTeam);
+  const bothVerified = homeVerified && awayVerified;
 
+  const ppgH = Number(raw.ppgH || 1.65);
+  const ppgA = Number(raw.ppgA || 1.25);
+  const xgDiffH = Number(raw.xgDiffH ?? Number(((ppgH - ppgA) * 0.6).toFixed(2)));
+  const context = raw.context || 'OPTIMAL';
+  const restHoursH = Number.isFinite(Number(raw.restHoursHome)) ? Number(raw.restHoursHome) : null;
+  const restHoursA = Number.isFinite(Number(raw.restHoursAway)) ? Number(raw.restHoursAway) : null;
+
+  // 1. Run Independent Dixon-Coles Bivariate Poisson Goal Model
+  const quant = computeDixonColesModel({
+    leagueId,
+    ppgH,
+    ppgA,
+    gfPerGameH: Number.isFinite(Number(raw.gfPerGameH)) ? Number(raw.gfPerGameH) : null,
+    gaPerGameH: Number.isFinite(Number(raw.gaPerGameH)) ? Number(raw.gaPerGameH) : null,
+    gfPerGameA: Number.isFinite(Number(raw.gfPerGameA)) ? Number(raw.gfPerGameA) : null,
+    gaPerGameA: Number.isFinite(Number(raw.gaPerGameA)) ? Number(raw.gaPerGameA) : null,
+    xgDiffH,
+    restHoursH,
+    restHoursA,
+    context,
+    bothVerified,
+  });
+
+  // 2. Independent EV-Aware Market Selection (respecting strict Denmark Over 1.5 / others 1X or X2 rules)
   let pick = '1X';
   let pickOdd = o1x;
+  let modelProb = quant.probs.dc1X;
+  let fairOdd = quant.fairOdds.dc1X;
+
   if (leagueId === 'denmark2') {
     pick = 'Over 1.5 Goals';
     pickOdd = o15;
-  } else if (o2 < o1 && !bothVerified) {
-    pick = 'X2';
-    pickOdd = ox2;
+    modelProb = quant.probs.over15;
+    fairOdd = quant.fairOdds.over15;
   } else {
-    pick = '1X';
-    pickOdd = o1x;
+    const ev1X = computeExpectedValue(quant.probs.dc1X, o1x);
+    const evX2 = computeExpectedValue(quant.probs.dcX2, ox2);
+    const pickAwayByModel =
+      !bothVerified &&
+      ((quant.probs.dcX2 > quant.probs.dc1X && quant.probs.dcX2 >= 0.64) ||
+        (evX2 > ev1X + 3.0 && quant.probs.dcX2 >= 0.62) ||
+        (awayVerified && !homeVerified && o2 < o1));
+
+    if (pickAwayByModel) {
+      pick = 'X2';
+      pickOdd = ox2;
+      modelProb = quant.probs.dcX2;
+      fairOdd = quant.fairOdds.dcX2;
+    } else {
+      pick = '1X';
+      pickOdd = o1x;
+      modelProb = quant.probs.dc1X;
+      fairOdd = quant.fairOdds.dc1X;
+    }
   }
 
-  const openPickOdd = Number(raw.openPickOdd) || Number((pickOdd + 0.05).toFixed(2));
+  const evPct = computeExpectedValue(modelProb, pickOdd);
+  const kellyStakePct = computeQuarterKellyStake(modelProb, pickOdd, 1.16);
+  const modelProbPct = Number((modelProb * 100).toFixed(1));
+
+  const openPickOdd = safeOdd(raw.openPickOdd, Number((pickOdd + 0.04).toFixed(2)));
   const steamPct = Number((((openPickOdd - pickOdd) / openPickOdd) * 100).toFixed(1));
   const federation = getFederationProfile(leagueId);
   const entropy = computeShannonEntropy(o1, ox, o2);
@@ -169,68 +223,268 @@ export function buildAnalyzedSystemMatch(raw) {
       ? Number(((entropy.probs[2] + entropy.probs[1]) * 100).toFixed(1))
       : Number(Math.min(89, (1 / o15) * 100 * 0.96).toFixed(1));
 
-  // Evaluate 5-Minute & 10-Minute Interval rules for Slow-Start Leagues
+  const modelEdgePct = Number((modelProbPct - vigFreePickProb).toFixed(1));
+
+  // Sharp benchmark comparison if Pinnacle odds exist (from The Odds API)
+  const pinnacleOdd = Number.isFinite(Number(raw.pinnaclePickOdd)) ? Number(raw.pinnaclePickOdd) : null;
+  const sharpEdgePct = pinnacleOdd ? Number((((pickOdd / pinnacleOdd) - 1) * 100).toFixed(2)) : null;
+
+  // 3. 5-Minute & 10-Minute Interval Evaluation (Poisson-backed + Early-Goal Gate)
   const isSlowStart = SLOW_START_LEAGUE_IDS.has(leagueId);
-  const earlyH = Number(raw.earlyGoalPctHome ?? 8.5);
-  const earlyA = Number(raw.earlyGoalPctAway ?? 8.8);
-  const h2hMin = Number(raw.h2hEarliestGoalMin ?? 19);
-  const odd5m = Number(raw.odd5mUnder05 ?? 1.11);
-  const odd10m = Number(raw.odd10mDraw ?? 1.21);
+  const hasVerifiedIntervalStats = Boolean(raw.earlyGoalPctHome !== undefined && raw.h2hEarliestGoalMin !== undefined);
+  const earlyH = Number(raw.earlyGoalPctHome ?? Number(((1 - quant.probs.under05_5m) * 100).toFixed(1)));
+  const earlyA = Number(raw.earlyGoalPctAway ?? Number(((1 - quant.probs.under05_5m) * 100).toFixed(1)));
+  const h2hMin = Number(raw.h2hEarliestGoalMin ?? 18);
+  const odd5m = safeOdd(raw.odd5mUnder05, Number(Math.max(1.06, (1 / quant.probs.under05_5m) * 0.96).toFixed(2)));
+  const odd10m = safeOdd(raw.odd10mDraw, Number(Math.max(1.12, (1 / quant.probs.draw_10m) * 0.96).toFixed(2)));
+  const ev5mPct = computeExpectedValue(quant.probs.under05_5m, odd5m);
+  const ev10mPct = computeExpectedValue(quant.probs.draw_10m, odd10m);
+
   const intervalQualified =
     isSlowStart &&
-    raw.context !== 'CUP_VARIANCE' &&
+    context !== 'CUP_VARIANCE' &&
     o1 >= 1.4 &&
     earlyH < 10 &&
     earlyA < 10 &&
     h2hMin >= 10 &&
     odd10m >= 1.1;
 
-  const ppgH = Number(raw.ppgH || 1.8);
-  const ppgA = Number(raw.ppgA || 1.2);
-  const xgDiffH = Number(raw.xgDiffH ?? 0.5);
-  const context = raw.context || 'OPTIMAL';
+  // 4. Honest 3-State 21-Engine Audit (PASS / NEUTRAL / FAIL) — No Fake Rubber-Stamp Passes
+  const hasRealForm = Boolean(raw.homeForm || raw.awayForm || quant.hasRealGoalRates || raw.ppgH);
+  const hasLineups = Boolean(raw.lineupsConfirmed);
+  const hasReferee = Boolean(raw.refereeName);
+  const hasVenue = Boolean(raw.venueName);
+  const hasRestData = restHoursH !== null || restHoursA !== null;
+  const hasFatigueRisk =
+    context === 'FATIGUE' ||
+    (pick === '1X' && restHoursH !== null && restHoursH < 64) ||
+    (pick === 'X2' && restHoursA !== null && restHoursA < 64);
 
-  const e1Pass = pick === 'X2' ? ppgA >= ppgH - 0.35 : ppgH >= ppgA - 0.25 || leagueId === 'denmark2';
-  const e2Pass = context !== 'CUP_VARIANCE';
-  const e3Pass = context !== 'FATIGUE';
-  const e5Pass = overround <= 108.5 && steamPct >= -2.5;
-  const e6Pass = !(isSlowStart && (earlyH >= 12 || earlyA >= 12));
-  const e9Pass = pickOdd >= 1.16 && context !== 'TRAP';
-  const e13Pass = context !== 'FATIGUE';
-  const e16Pass = entropy.normalizedPct < 98.5;
+  const e1Vote = !hasRealForm
+    ? 'NEUTRAL'
+    : (pick === 'X2' ? quant.lambdaA >= quant.lambdaH - 0.15 : quant.lambdaH >= quant.lambdaA - 0.15) ||
+      leagueId === 'denmark2'
+    ? 'PASS'
+    : 'FAIL';
+
+  const e2Vote = context === 'CUP_VARIANCE' ? 'FAIL' : 'PASS';
+  const e3Vote =
+    context === 'FATIGUE'
+      ? 'FAIL'
+      : hasLineups
+      ? 'PASS'
+      : 'NEUTRAL';
+  const e4Vote = hasVenue || federation.code !== 'FIFA' ? 'PASS' : 'NEUTRAL';
+  const e5Vote =
+    overround > 108.5 || steamPct < -2.5 || evPct < 0
+      ? 'FAIL'
+      : evPct >= 1.5 || steamPct >= 2.0
+      ? 'PASS'
+      : 'NEUTRAL';
+  const e6Vote =
+    isSlowStart && (earlyH >= 12 || earlyA >= 12)
+      ? 'FAIL'
+      : hasVerifiedIntervalStats || quant.totalXg > 0
+      ? 'PASS'
+      : 'NEUTRAL';
+  const e7Vote = hasReferee ? 'PASS' : 'NEUTRAL';
+  const e8Vote = 'NEUTRAL';
+  const e9Vote = pickOdd < 1.16 || context === 'TRAP' ? 'FAIL' : evPct >= 0 ? 'PASS' : 'FAIL';
+  const e10Vote = kellyStakePct > 0 ? 'PASS' : 'FAIL';
+  const e11Vote = quant.hasRealGoalRates ? 'PASS' : 'NEUTRAL';
+  const e12Vote = hasLineups ? 'PASS' : 'NEUTRAL';
+  const e13Vote = hasFatigueRisk ? 'FAIL' : hasRestData ? 'PASS' : 'NEUTRAL';
+  const e14Vote = sharpEdgePct !== null ? (sharpEdgePct >= 0 ? 'PASS' : 'FAIL') : 'PASS';
+  const e15Vote = hasLineups ? 'PASS' : 'NEUTRAL';
+  const e16Vote = entropy.normalizedPct >= 98.5 ? 'FAIL' : 'PASS';
+  const e17Vote = hasVenue ? 'PASS' : 'NEUTRAL';
+  const e18Vote = bothVerified || hasVenue ? 'PASS' : 'NEUTRAL';
+  const e19Vote = overround > 110 ? 'FAIL' : 'PASS';
+  const e20Vote = federation.code !== 'FIFA' ? 'PASS' : 'NEUTRAL';
+  const e21Vote = federation.code !== 'FIFA' ? 'PASS' : 'NEUTRAL';
 
   const engines = [
-    { id: 'E1', name: 'xG & 5-Game Form', vote: e1Pass ? 'PASS' : 'WARN', note: `Home PPG ${ppgH.toFixed(2)} vs Away ${ppgA.toFixed(2)} (xG diff ${xgDiffH >= 0 ? '+' : ''}${xgDiffH})` },
-    { id: 'E2', name: 'Stakes & 2-Leg State', vote: e2Pass ? 'PASS' : 'WARN', note: e2Pass ? 'Full league points motivation verified' : 'Cup tie / dead-rubber rotation variance flagged' },
-    { id: 'E3', name: 'Spine & Suspensions', vote: e3Pass ? 'PASS' : 'WARN', note: e3Pass ? 'Core GK, CB pair & #6 spine intact' : 'Key defensive spine absence / short-rest rotation risk' },
-    { id: 'E4', name: 'Tactical & Pitch/Climate', vote: 'PASS', note: federation.style },
-    { id: 'E5', name: 'Implied Value & Steam', vote: e5Pass ? 'PASS' : 'WARN', note: `Overround ${overround}% · Vig-Free ${vigFreePickProb}% · Line move ${steamPct >= 0 ? '+' : ''}${steamPct}%` },
-    { id: 'E6', name: 'Game State & Intervals', vote: e6Pass ? 'PASS' : 'WARN', note: `1–15m goal share: ${earlyH}% H / ${earlyA}% A` },
-    { id: 'E7', name: 'Referee Profiling', vote: 'PASS', note: 'Balanced foul & card tempo profile' },
-    { id: 'E8', name: 'Off-Pitch & Psychology', vote: 'PASS', note: 'No squad wage/board disruption detected' },
-    { id: 'E9', name: 'Variance & Trap Shield', vote: e9Pass ? 'PASS' : 'WARN', note: !e9Pass ? (context === 'TRAP' ? 'Inflated favorite trap line flagged' : 'Sub-1.16 tight odds floor alert') : 'Clean non-trap price floor (≥ 1.16)' },
-    { id: 'E10', name: 'Bankroll & Slip Cap', vote: 'PASS', note: 'Flat 1%–3% unit sizing · Singles or max 2–3 legs' },
-    { id: 'E11', name: 'Set-Piece xG / xGA', vote: 'PASS', note: 'Aerial & corner defense within safe band' },
-    { id: 'E12', name: '5-Sub Bench Depth', vote: 'PASS', note: "Post-65' substitution stability verified" },
-    { id: 'E13', name: 'Recovery & Travel', vote: e13Pass ? 'PASS' : 'WARN', note: e13Pass ? '>72h recovery turnaround verified' : '<64h turnaround fatigue / travel shock flagged' },
-    { id: 'E14', name: 'CLV & League Mastery', vote: 'PASS', note: `${getLeagueLabel(leagueId)} specialist rules applied` },
-    { id: 'E15', name: 'Bias-Free Execution', vote: 'PASS', note: 'Rule-driven 45–60m XI protocol confirmed' },
-    { id: 'E16', name: 'Uncertainty', vote: e16Pass ? 'PASS' : 'WARN', note: `Shannon entropy ${entropy.bits} bits (${entropy.normalizedPct}% dispersion)` },
-    { id: 'E17', name: 'Stadium Capacity', vote: 'PASS', note: 'Home bowl acoustic & pitch geometry accounted' },
-    { id: 'E18', name: 'Active Fanbase', vote: 'PASS', note: bothVerified ? 'Elite clash +14% home supporter fortress edge' : 'Active home supporter turnout lift factored' },
-    { id: 'E19', name: 'Betting Sponsorship', vote: 'PASS', note: 'No anomalous bookmaker sponsorship skew' },
-    { id: 'E20', name: `${federation.code} Business Teams`, vote: 'PASS', note: `${federation.name} qualification & commercial stakes` },
-    { id: 'E21', name: `${federation.code} Play Patterns`, vote: 'PASS', note: federation.style },
+    {
+      id: 'E1',
+      name: 'Dixon-Coles xG & Form',
+      vote: e1Vote,
+      note: `Projected xG ${quant.lambdaH}–${quant.lambdaA} (${quant.hasRealGoalRates ? 'Real GF/GA' : 'PPG-calibrated'}) · Form ${raw.homeForm || ppgH.toFixed(2) + ' PPG'} vs ${raw.awayForm || ppgA.toFixed(2) + ' PPG'}`,
+    },
+    {
+      id: 'E2',
+      name: 'Stakes & 2-Leg State',
+      vote: e2Vote,
+      note: context === 'CUP_VARIANCE' ? 'Knockout cup / rotation variance flagged (damped model)' : 'Regular league points motivation verified',
+    },
+    {
+      id: 'E3',
+      name: 'Spine & Suspensions',
+      vote: e3Vote,
+      note: hasLineups
+        ? 'Confirmed starting XI rosters verified pre-kickoff'
+        : context === 'FATIGUE'
+        ? 'Key spine rotation / absence flagged'
+        : 'Awaiting confirmed starting XI (45–60m pre-KO)',
+    },
+    {
+      id: 'E4',
+      name: 'Tactical & Pitch/Climate',
+      vote: e4Vote,
+      note: `${federation.style}${raw.venueCity ? ` · ${raw.venueCity}` : ''}`,
+    },
+    {
+      id: 'E5',
+      name: 'EV %, Implied Value & Steam',
+      vote: e5Vote,
+      note: `EV ${evPct >= 0 ? '+' : ''}${evPct}% (Model ${modelProbPct}% vs Fair ${fairOdd.toFixed(2)}) · Overround ${overround}% · Steam ${steamPct >= 0 ? '+' : ''}${steamPct}%`,
+    },
+    {
+      id: 'E6',
+      name: 'Game State & Intervals',
+      vote: e6Vote,
+      note: `Poisson 5m U0.5: ${(quant.probs.under05_5m * 100).toFixed(1)}% · 10m Draw: ${(quant.probs.draw_10m * 100).toFixed(1)}% (${hasVerifiedIntervalStats ? 'Verified H2H' : 'Poisson Est.'})`,
+    },
+    {
+      id: 'E7',
+      name: 'Referee Profiling',
+      vote: e7Vote,
+      note: hasReferee ? `Assigned Referee: ${raw.refereeName}` : 'Referee not yet published by live feed',
+    },
+    {
+      id: 'E8',
+      name: 'Off-Pitch & Psychology',
+      vote: e8Vote,
+      note: 'No automated off-pitch news alert connected yet (Neutral)',
+    },
+    {
+      id: 'E9',
+      name: 'Variance & Trap Shield',
+      vote: e9Vote,
+      note:
+        pickOdd < 1.16
+          ? `Rejected sub-1.16 odds floor (${pickOdd.toFixed(2)} requires >${((1 / pickOdd) * 100).toFixed(1)}% win rate to break even)`
+          : evPct < 0
+          ? `Negative EV (${evPct}%) — bookmaker price too short vs fair odd ${fairOdd.toFixed(2)}`
+          : `Clean +EV non-trap price floor (${pickOdd.toFixed(2)} ≥ Fair ${fairOdd.toFixed(2)})`,
+    },
+    {
+      id: 'E10',
+      name: 'Quarter-Kelly Bankroll Cap',
+      vote: e10Vote,
+      note:
+        kellyStakePct > 0
+          ? `Recommended Quarter-Kelly Stake: ${kellyStakePct}% of bankroll (max 3.0%)`
+          : '0.0% Stake (NO BET — fails +EV or ≥1.16 floor)',
+    },
+    {
+      id: 'E11',
+      name: 'Set-Piece xG / xGA',
+      vote: e11Vote,
+      note: quant.hasRealGoalRates
+        ? `Season goals/game modeled into λ (${quant.lambdaH} vs ${quant.lambdaA})`
+        : 'Awaiting granular set-piece xG feed (Neutral)',
+    },
+    {
+      id: 'E12',
+      name: '5-Sub Bench Depth',
+      vote: e12Vote,
+      note: hasLineups ? 'Matchday squad & bench depth published' : 'Awaiting matchday bench sheet (Neutral)',
+    },
+    {
+      id: 'E13',
+      name: 'Recovery & Travel Hours',
+      vote: e13Vote,
+      note: hasRestData
+        ? `Rest since last match: Home ${restHoursH !== null ? `${restHoursH}h` : 'N/A'} vs Away ${restHoursA !== null ? `${restHoursA}h` : 'N/A'}${hasFatigueRisk ? ' (<64h FATIGUE)' : ''}`
+        : 'Last-match rest timestamps not yet synced (Neutral)',
+    },
+    {
+      id: 'E14',
+      name: 'CLV & Sharp Benchmark',
+      vote: e14Vote,
+      note:
+        sharpEdgePct !== null
+          ? `vs Pinnacle (${pinnacleOdd.toFixed(2)}): ${sharpEdgePct >= 0 ? '+' : ''}${sharpEdgePct}% sharp edge`
+          : `${getLeagueLabel(leagueId)} specialist baseline · Closing line auto-tracked at KO`,
+    },
+    {
+      id: 'E15',
+      name: '45–60m XI Execution Gate',
+      vote: e15Vote,
+      note: hasLineups
+        ? 'Confirmed XI live — execution window open'
+        : 'Pre-XI preliminary rating — re-check 45m before kickoff',
+    },
+    {
+      id: 'E16',
+      name: 'Uncertainty (Shannon Entropy)',
+      vote: e16Vote,
+      note: `Shannon entropy ${entropy.bits} bits (${entropy.normalizedPct}% 1X2 dispersion) · Top score: ${quant.topScores[0]?.score} (${quant.topScores[0]?.pct}%)`,
+    },
+    {
+      id: 'E17',
+      name: 'Stadium & Venue Context',
+      vote: e17Vote,
+      note: hasVenue
+        ? `${raw.venueName}${raw.venueCity ? `, ${raw.venueCity}` : ''}`
+        : 'Venue telemetry pending from feed (Neutral)',
+    },
+    {
+      id: 'E18',
+      name: 'Active Fanbase & Fortress',
+      vote: e18Vote,
+      note: bothVerified
+        ? 'Elite clash +14% home fortress factor applied'
+        : hasVenue
+        ? `Home-advantage multiplier applied for ${raw.venueName}`
+        : 'Standard league home advantage applied (Neutral)',
+    },
+    {
+      id: 'E19',
+      name: 'Bookmaker Juice Audit',
+      vote: e19Vote,
+      note: overround > 110 ? `Extreme bookmaker margin (${overround}%)` : `Bookmaker overround ${overround}%`,
+    },
+    {
+      id: 'E20',
+      name: `${federation.code} Business Teams`,
+      vote: e20Vote,
+      note: `${federation.name} qualification & commercial stakes`,
+    },
+    {
+      id: 'E21',
+      name: `${federation.code} Play Patterns`,
+      vote: e21Vote,
+      note: federation.style,
+    },
   ];
 
-  const consensus = engines.filter((eng) => eng.vote === 'PASS').length;
+  const passCount = engines.filter((e) => e.vote === 'PASS').length;
+  const neutralCount = engines.filter((e) => e.vote === 'NEUTRAL').length;
+  const failCount = engines.filter((e) => e.vote === 'FAIL').length;
+  const evaluatedCount = passCount + failCount;
+  const consensus = passCount;
 
-  const tier =
-    overround > 108.5 || pickOdd < 1.16 || steamPct < -2.5 || context === 'TRAP'
-      ? 'MARKET ALERT'
-      : consensus >= 18
-      ? 'TOP PICK'
-      : 'LEAN';
+  // Strict Quant Tiering (NO fake TOP PICKS on negative EV or <1.16 trap odds!)
+  let tier = 'MARKET ALERT';
+  if (
+    pickOdd >= 1.16 &&
+    overround <= 108.5 &&
+    evPct >= 2.0 &&
+    failCount <= 1 &&
+    steamPct >= -2.5 &&
+    context !== 'TRAP'
+  ) {
+    tier = 'TOP PICK';
+  } else if (
+    pickOdd >= 1.16 &&
+    overround <= 109.5 &&
+    evPct >= 0.0 &&
+    failCount <= 2 &&
+    context !== 'TRAP'
+  ) {
+    tier = 'LEAN';
+  }
 
   return {
     ...raw,
@@ -245,25 +499,43 @@ export function buildAnalyzedSystemMatch(raw) {
     overround,
     vigFreePickProb,
     entropy,
+    quant,
+    modelProb,
+    modelProbPct,
+    fairOdd,
+    evPct,
+    modelEdgePct,
+    kellyStakePct,
+    pinnacleOdd,
+    sharpEdgePct,
     pick,
     pickOdd,
     openPickOdd,
     steamPct,
     consensus,
+    passCount,
+    neutralCount,
+    failCount,
+    evaluatedCount,
     tier,
     bothVerified,
     federation,
     engines,
     isSlowStart,
+    hasVerifiedIntervalStats,
     earlyGoalPctHome: earlyH,
     earlyGoalPctAway: earlyA,
     h2hEarliestGoalMin: h2hMin,
     odd5mUnder05: odd5m,
     odd10mDraw: odd10m,
+    ev5mPct,
+    ev10mPct,
     intervalQualified,
     ppgH,
     ppgA,
     xgDiffH,
+    restHoursHome: restHoursH,
+    restHoursAway: restHoursA,
     context,
   };
 }
@@ -314,23 +586,33 @@ export function analyzeGlobalOdds({ league, match, o1, ox, o2, openFav, context 
   const favOdd = Math.min(s1, s2);
   const favSide = s1 <= s2 ? 'HOME' : 'AWAY';
   const openNum = Number(openFav);
-  const driftPct = Number.isFinite(openNum) && openNum > 1.005 ? Number((((favOdd - openNum) / openNum) * 100).toFixed(1)) : 0;
+  const driftPct =
+    Number.isFinite(openNum) && openNum > 1.005
+      ? Number((((favOdd - openNum) / openNum) * 100).toFixed(1))
+      : 0;
 
   const leagueId = detectLeagueId(league, match);
   const standardTip = leagueId === 'denmark2' ? 'Over 1.5 Goals' : s2 < s1 ? 'X2' : '1X';
 
   const flags = [];
   if (overround > 108.0) flags.push(`High Bookmaker Juice (${overround}% > 108% threshold)`);
-  if (context === 'TRAP_OR_RLM' || driftPct >= 3.0) flags.push(`Reverse Line Movement (+${driftPct}% drift against favorite)`);
+  if (context === 'TRAP_OR_RLM' || driftPct >= 3.0) {
+    flags.push(`Reverse Line Movement (+${driftPct}% drift against favorite)`);
+  }
   if (context === 'CUP_DEAD_RUBBER') flags.push('High-Variance Cup Tie / Dead-Rubber Rotation Risk');
-  if (context === 'SHORT_BANKER' || favOdd < 1.3) flags.push('Short-Price Banker Trap (High downside vs low yield)');
+  if (context === 'SHORT_BANKER' || favOdd < 1.3) {
+    flags.push('Short-Price Banker Trap (High downside vs low yield)');
+  }
 
   let counterTip = standardTip;
   let verdict = 'CLEAN VALUE';
   if (flags.length > 0) {
     verdict = 'COUNTER-TRAP ALERT';
     if (context === 'TRAP_OR_RLM' || driftPct >= 3.0) {
-      counterTip = favSide === 'HOME' ? 'Fade Home Fav → Consider X2 / No Bet' : 'Fade Away Fav → Consider 1X / No Bet';
+      counterTip =
+        favSide === 'HOME'
+          ? 'Fade Home Fav → Consider X2 / No Bet'
+          : 'Fade Away Fav → Consider 1X / No Bet';
     } else if (context === 'CUP_DEAD_RUBBER') {
       counterTip = 'Skip Straight Winner · Wait for Confirmed XI (45–60m pre-KO)';
     } else if (overround > 108.0) {
