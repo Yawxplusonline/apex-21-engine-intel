@@ -63,7 +63,7 @@ export function DroppingOddsPanel({
       liveOdd: l,
       dropMinutes: mins,
       matchName: checkerLeagueTier === 'GIANT' ? 'Real Madrid vs Opponent' : 'Mid-Tier League Fixture',
-      leagueId: checkerLeagueTier === 'LOWER' ? 'morocco' : 'verified',
+      leagueId: checkerLeagueTier === 'LOWER' ? 'algeria' : 'verified',
       minsToKo: mins <= 20 ? 70 : 12,
       isDoubleChance: isDc,
       marketLocked: checkerLocked,

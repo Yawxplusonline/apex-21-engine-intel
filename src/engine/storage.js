@@ -189,16 +189,16 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
     byId.set(item.id, { ...item });
   });
 
-  // Merge cloud/server persistent ledger entries (exclude deleted Algeria Ligue 1 league)
+  // Merge cloud/server persistent ledger entries
   if (Array.isArray(remoteEntries)) {
     remoteEntries.forEach((item) => {
-      if (item && item.id && item.league !== 'algeria') byId.set(item.id, { ...item });
+      if (item && item.id) byId.set(item.id, { ...item });
     });
   }
 
-  // Merge local persisted entries (exclude deleted Algeria Ligue 1 league)
+  // Merge local persisted entries
   existing.forEach((item) => {
-    if (item && item.id && item.league !== 'algeria' && !String(item.id).startsWith('prev-')) {
+    if (item && item.id && !String(item.id).startsWith('prev-')) {
       byId.set(item.id, { ...item });
     }
   });

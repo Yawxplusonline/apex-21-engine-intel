@@ -119,6 +119,7 @@ function detectSystemLeague(slugHint, leagueName, homeName, awayName) {
   if (hay.includes('iran') || hay.includes('persian gulf')) return { id: 'iran', label: 'Iran Persian Gulf Pro League' };
   if (hay.includes('afc champions league two') || hay.includes('afc.cup')) return { id: 'afc2', label: 'AFC Champions League Two' };
   if (hay.includes('egypt')) return { id: 'egypt', label: 'Egypt Premier League' };
+  if (hay.includes('algeria')) return { id: 'algeria', label: 'Algeria Ligue 1' };
   if (hay.includes('senegal')) return { id: 'senegal', label: 'Senegal Ligue 1' };
   if (hay.includes('mali')) return { id: 'mali', label: 'Mali Première Division' };
   if (hay.includes('kenya')) return { id: 'kenya', label: 'Kenya Premier League' };

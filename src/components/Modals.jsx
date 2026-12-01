@@ -480,6 +480,7 @@ export function ScannerModal({ isOpen, onClose, onAddMatchToSlate, onInspect }) 
               <option value="iran">Iran Persian Gulf Pro League (FFIRI / AFC · Strict 1X or X2)</option>
               <option value="afc2">AFC Champions League Two (AFC · Strict 1X or X2)</option>
               <option value="egypt">Egypt Premier League (EFA / CAF · Strict 1X or X2)</option>
+              <option value="algeria">Algeria Ligue 1 (FAF / CAF · Strict 1X or X2)</option>
               <option value="senegal">Senegal Ligue 1 (FSF / CAF · Strict 1X or X2)</option>
               <option value="mali">Mali Première Division (FEMAFOOT / CAF · Strict 1X or X2)</option>
               <option value="kenya">Kenya Premier League (FKF / CAF · Strict 1X or X2)</option>

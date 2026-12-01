@@ -1202,7 +1202,97 @@ export const TEAM_PROFILES = [
     flags: { homeFortressAwayFragile: true },
   },
 
-  // ======================== 7. ACTIVE TODAY SLATE CLUBS ========================
+  // ======================== 7. ACTIVE TODAY SLATE CLUBS (10) ========================
+  {
+    name: 'Olympique Akbou',
+    pattern: /akbou/i,
+    region: 'CAF · Algeria',
+    domestic: {
+      strength: 'Strong home momentum (1.92 PPG) & compact early defending (7.4% 1–15m).',
+      weakness: 'Pre-match 1X @1.08 is heavily overpriced (0% Kelly).',
+    },
+    international: {
+      strength: 'N/A (Newly promoted domestic force; no CAF track record).',
+      weakness: 'No continental experience.',
+    },
+    bestAction: 'Live Sniper 1X ≥1.18 or 10-Min Draw (00:00–09:59).',
+    flags: {},
+  },
+  {
+    name: 'CR Temouchent',
+    pattern: /temouchent/i,
+    region: 'CAF · Algeria',
+    domestic: {
+      strength: 'Cautious low-tempo start (8.1% early goals) & deep defensive block.',
+      weakness: 'Weak away scoring & low away PPG (0.95).',
+    },
+    international: {
+      strength: 'N/A (Domestic club).',
+      weakness: 'No international competition.',
+    },
+    bestAction: 'Fade straight win; 5m/10m Slow-Start Interval partner.',
+    flags: {},
+  },
+  {
+    name: 'Ben Aknoun',
+    pattern: /ben aknoun/i,
+    region: 'CAF · Algeria',
+    domestic: {
+      strength: 'Very slow opening 15 mins (6.4% early goals) & compact Algiers home block.',
+      weakness: 'Low scoring output (1.24 PPG) & vulnerable late vs superior visitors.',
+    },
+    international: {
+      strength: 'N/A (Domestic club).',
+      weakness: 'No international competition.',
+    },
+    bestAction: '5m/10m Slow-Start Draw (00:00–09:59); skip straight home win.',
+    flags: {},
+  },
+  {
+    name: 'MC Oran',
+    pattern: /mc oran|\boran\b/i,
+    region: 'CAF · Algeria',
+    domestic: {
+      strength: 'Experienced Algerian side (1.52 PPG), disciplined start (7.1%) & home crowd.',
+      weakness: 'Away draws/losses cap X2 value unless odds drift ≥1.43.',
+    },
+    international: {
+      strength: 'Historic CAF pedigree in Oran.',
+      weakness: 'Limited recent continental impact away from home.',
+    },
+    bestAction: 'Wait for Sniper X2 ≥1.43 or use 10-Min Draw (@1.24).',
+    flags: {},
+  },
+  {
+    name: 'JS Saoura',
+    pattern: /saoura/i,
+    region: 'CAF · Algeria',
+    domestic: {
+      strength: 'Saharan Béchar heat/travel home fortress (E4/E13) & ultra-slow start (6.1%).',
+      weakness: 'Current finishing dip (1.18 PPG) leaves them exposed to clinical counters.',
+    },
+    international: {
+      strength: 'Past CAF group-stage home thorn in Béchar desert heat.',
+      weakness: 'Weak away record across sub-Saharan & North Africa.',
+    },
+    bestAction: '5m/10m Slow-Start Interval (@1.23); skip pre-match 1X/X2 traps.',
+    flags: { homeFortressAwayFragile: true, intlAwayFragile: true },
+  },
+  {
+    name: 'JS Kabylie',
+    pattern: /kabylie/i,
+    region: 'CAF · Algeria',
+    domestic: {
+      strength: 'Historic Algerian giant (1.64 PPG), Tizi Ouzou backing & slow starts (6.9%).',
+      weakness: 'Away matches often finish 0–0 / 1–1; X2 requires Sniper odd ≥1.38.',
+    },
+    international: {
+      strength: 'Rich CAF trophy pedigree (multiple CAF CL/CC titles) — fierce home legs.',
+      weakness: 'Tight conservative away legs with low goal ceiling.',
+    },
+    bestAction: '10-Min Draw (@1.23) or Live X2 ≥1.38.',
+    flags: { intlOverperformer: true },
+  },
   {
     name: 'AS Douanes Nouakchott',
     pattern: /douanes/i,

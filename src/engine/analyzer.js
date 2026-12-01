@@ -87,6 +87,7 @@ export function detectLeagueId(rawLeague, matchName = '') {
   if (hay.includes('afc cl2') || hay.includes('afc champions league two')) return 'afc2';
   if (hay.includes('afcon')) return 'afcon';
   if (hay.includes('egypt')) return 'egypt';
+  if (hay.includes('algeria')) return 'algeria';
   if (hay.includes('senegal')) return 'senegal';
   if (hay.includes('mali')) return 'mali';
   if (hay.includes('kenya')) return 'kenya';

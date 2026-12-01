@@ -42,7 +42,7 @@ export function FiveMinuteIntervalSection({
           <p className="mt-0.5 text-xs text-slate-400">
             Evaluates slow-start leagues (
             <span className="text-cyan-300 font-semibold">
-              Egypt Premier League, Iran Pro League / Azadegan, Morocco Botola Pro, South Africa PSL, Senegal Ligue 1, Mali Première Division, Kenya Premier League, Argentina Primera Nacional
+              Egypt Premier League, Algeria Ligue 1, Iran Pro League / Azadegan, Morocco Botola Pro, South Africa PSL, Senegal Ligue 1, Mali Première Division, Kenya Premier League, Argentina Primera Nacional
             </span>
             ) across all <span className="text-white font-semibold">21 Engines</span> for{' '}
             <span className="text-emerald-300 font-semibold">5-Min Under 0.5 / Draw (00:00–04:59)</span> &amp;{' '}
