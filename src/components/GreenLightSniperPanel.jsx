@@ -33,6 +33,7 @@ const CATEGORIES = [
   { id: 'INTERVAL', label: '5m/10m Interval' },
   { id: 'STEPDOWN', label: 'Goal Step-Down' },
   { id: 'SECOND_HALF', label: '2H > 1H' },
+  { id: 'HT_FT_DRAW', label: 'HT/FT Draw' },
 ];
 
 const CAT_BADGE_STYLE = {
@@ -40,6 +41,7 @@ const CAT_BADGE_STYLE = {
   INTERVAL: 'border-cyan-500/35 bg-cyan-500/15 text-cyan-300',
   STEPDOWN: 'border-teal-500/35 bg-teal-500/15 text-teal-300',
   SECOND_HALF: 'border-violet-500/35 bg-violet-500/15 text-violet-300',
+  HT_FT_DRAW: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
 };
 
 export function GreenLightSniperPanel({
@@ -181,6 +183,27 @@ export function GreenLightSniperPanel({
             : `Monitors every 30s for 0–0 Halftime · 2H O0.5 model ${sh.prob2HOver05Pct}% (Target ≥ @${Number(sh.targetOddHtPivot || 1.25).toFixed(2)}).`,
         });
       }
+
+      // 5. HT / FT Draw Engine (1st Half Result OR Match Result — X · 4-Gate Filter)
+      if (m.htFtDraw?.qualified) {
+        const d = m.htFtDraw;
+        items.push({
+          key: `htft::${m.id}`,
+          category: 'HT_FT_DRAW',
+          categoryLabel: d.isAnchorClub ? 'HT/FT Anchor' : 'HT/FT Draw',
+          match: m,
+          isToday,
+          marketLabel: '1st Half or Match Result — X',
+          modelProb: d.probHtOrFtDrawPct / 100,
+          baseOdd: Number(d.estOddHtOrFtDraw || d.fairOddHtOrFtDraw),
+          targetOdd: Number(d.targetOddHtOrFtDraw || 1.6),
+          minOddFloor: 1.16,
+          teamFailsCount: d.allFourGatesPassed ? 0 : d.failedGates.length,
+          blockedByTeam: !d.allFourGatesPassed,
+          blockLabel: '🛑 4-GATE SKIP',
+          sniperNote: d.executionTip,
+        });
+      }
     };
 
     activeToday.forEach((m) => ingest(m, true));
@@ -222,7 +245,14 @@ export function GreenLightSniperPanel({
   }, [todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum]);
 
   const counts = useMemo(() => {
-    const byCat = { ALL: allSniperTips.length, CORE: 0, INTERVAL: 0, STEPDOWN: 0, SECOND_HALF: 0 };
+    const byCat = {
+      ALL: allSniperTips.length,
+      CORE: 0,
+      INTERVAL: 0,
+      STEPDOWN: 0,
+      SECOND_HALF: 0,
+      HT_FT_DRAW: 0,
+    };
     let todayC = 0;
     let tmrwC = 0;
     for (const t of allSniperTips) {
@@ -325,7 +355,7 @@ export function GreenLightSniperPanel({
               UNIFIED ALL-TIPS ODDS SNIPER · {greenLightItems.length} GREEN LIGHT NOW
             </span>
             <span className="rounded-full border border-sky-500/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
-              EXACT QUARTER-KELLY SIZING ACROSS ALL 4 TIP ENGINES
+              EXACT QUARTER-KELLY SIZING ACROSS ALL 5 TIP ENGINES
             </span>
           </div>
           <h2 className="mt-1.5 text-base font-black text-white sm:text-lg flex items-center gap-2">
@@ -335,8 +365,9 @@ export function GreenLightSniperPanel({
           <p className="mt-0.5 text-xs text-slate-400">
             Unified Quarter-Kelly staking across <span className="text-emerald-300 font-semibold">Core 1X/X2</span>,{' '}
             <span className="text-cyan-300 font-semibold">5m/10m Intervals</span>,{' '}
-            <span className="text-teal-300 font-semibold">Goal Step-Down (O1.5/O0.5)</span>, and{' '}
-            <span className="text-violet-300 font-semibold">2nd-Half Highest (2H &gt; 1H)</span>. Every tip automatically calculates exact{' '}
+            <span className="text-teal-300 font-semibold">Goal Step-Down (O1.5/O0.5)</span>,{' '}
+            <span className="text-violet-300 font-semibold">2nd-Half Highest (2H &gt; 1H)</span>, and{' '}
+            <span className="text-amber-300 font-semibold">HT/FT Draw (1H or FT — X)</span>. Every tip calculates exact{' '}
             <code className="rounded bg-slate-900 px-1 py-0.5 text-emerald-300">0.25 × ((b×p) − q) / b</code> stake % and unit stake.
           </p>
         </div>
@@ -511,7 +542,7 @@ export function GreenLightSniperPanel({
                     {item.isGreenLight
                       ? '🟢 GREEN LIGHT'
                       : item.blockedByTeam
-                      ? '🛑 TEAM FAIL'
+                      ? item.blockLabel || '🛑 TEAM FAIL'
                       : item.isHtPivot && !item.isHalftimeZeroZero
                       ? `⏳ 0–0 HT ≥ ${item.targetOdd.toFixed(2)}`
                       : `⏳ WAIT ≥ ${item.targetOdd.toFixed(2)}`}

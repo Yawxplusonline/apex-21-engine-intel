@@ -37,6 +37,11 @@ const VERIFIED_TARGET_PATTERNS = [
   // 2nd-Half Highest Scoring (2H > 1H) Verified 11 Anchor Clubs (Exeter City excluded)
   'gamba osaka', 'milton keynes', 'mk dons', 'leuven', 'oh leuven', 'monaco',
   'union berlin', 'st. pauli', 'st pauli', 'nantes', 'vissel kobe', 'sevilla',
+  // HT / FT Draw Verified 18-Club Registry (1st Half or Match Result — X)
+  'matebele', 'magdalena', 'cabofriense', 'cerrado', 'koln', 'köln', 'cologne',
+  'san lorenzo', 'wycombe', 'kawasaki', 'damac', 'al naft', 'mekelakeya',
+  'surkhon', 'jubail', 'beira-mar', 'beira mar', 'fc elva', 'highlanders',
+  'ulinzi', 'asm oran',
   // African, South American & Asian Verified Clubs
   'al ahly', 'mamelodi sundowns', 'esperance tunis', 'rs berkane', 'pyramids',
   'orlando pirates', 'far rabat', 'raja casablanca', 'wydad', 'usm alger',
@@ -177,6 +182,7 @@ async function getTeamStandingsMap() {
         if (gp > 0) {
           byTeam.set(teamKey(name), {
             gp,
+            points: pts,
             gfPerGame: Number((gf / gp).toFixed(2)),
             gaPerGame: Number((ga / gp).toFixed(2)),
             ppg: Number((pts / gp).toFixed(2)),
@@ -405,6 +411,8 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
     openPickOdd: openPickOdd || undefined,
     ppgH,
     ppgA,
+    homePoints: homeStanding?.points,
+    awayPoints: awayStanding?.points,
     gfPerGameH: homeStanding?.gfPerGame,
     gaPerGameH: homeStanding?.gaPerGame,
     gfPerGameA: awayStanding?.gfPerGame,

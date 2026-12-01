@@ -2,6 +2,7 @@ import {
   ALLOWED_SYSTEM_LEAGUE_IDS,
   ELITE_STREAK_CLUBS,
   FEDERATION_PROFILES,
+  HT_FT_DRAW_CLUBS,
   LEAGUES,
   OVER_05_STEPDOWN_CLUBS,
   OVER_15_STEPDOWN_CLUBS,
@@ -14,6 +15,7 @@ import {
   computeDixonColesModel,
   computeExpectedValue,
   computeHalfSplitModel,
+  computeHtFtDrawModel,
   computeQuarterKellyStake,
 } from './quant.js';
 import { buildMatchTeamIntel } from './teamProfiles.js';
@@ -867,6 +869,108 @@ export function buildAnalyzedSystemMatch(raw) {
     };
   }
 
+  // 8. 1st-Half Result OR Match Result — Draw (HT X or FT X) 4-Gate Engine
+  const htFtClubsMatched = HT_FT_DRAW_CLUBS.filter(
+    (c) => c.pattern.test(homeTeam) || c.pattern.test(awayTeam)
+  );
+  const hasTier1HtClub = htFtClubsMatched.some((c) => c.tier === 'TIER1_HT');
+  const hasTier2FtClub = htFtClubsMatched.some((c) => c.tier === 'TIER2_FT');
+
+  const drawModel = computeHtFtDrawModel({
+    lambdaH: quant.lambdaH,
+    lambdaA: quant.lambdaA,
+    isTier1HtDraw: hasTier1HtClub,
+    isTier2FtDraw: hasTier2FtClub,
+    isSlowStart,
+  });
+
+  // Gate 1: Opponent Scoring Ceiling (< 1.80 Goals/Game)
+  const homeScoringRate = Number.isFinite(Number(raw.gfPerGameH)) ? Number(raw.gfPerGameH) : quant.lambdaH;
+  const awayScoringRate = Number.isFinite(Number(raw.gfPerGameA)) ? Number(raw.gfPerGameA) : quant.lambdaA;
+  const maxScoringRate = Number(Math.max(homeScoringRate, awayScoringRate).toFixed(2));
+  const gate1OppCeiling = maxScoringRate < 1.8;
+
+  // Gate 2: Combined Goal Average (< 2.40 Total Goals/Game)
+  const combinedGoalAvg = Number(quant.totalXg);
+  const gate2CombinedUnder240 = combinedGoalAvg < 2.4;
+
+  // Gate 3: Table Parity (<= 5 Points Gap via live standings, or balanced 1X2 market spread)
+  const hasPoints =
+    Number.isFinite(Number(raw.homePoints)) && Number.isFinite(Number(raw.awayPoints));
+  const pointsGap = hasPoints
+    ? Math.abs(Number(raw.homePoints) - Number(raw.awayPoints))
+    : null;
+  const marketSpread = Number(Math.abs(o1 - o2).toFixed(2));
+  const gate3Parity =
+    pointsGap !== null
+      ? pointsGap <= 5
+      : marketSpread <= 1.25 && Math.min(o1, o2) >= 1.85;
+
+  // Gate 4: Regular Domestic League Only (Skip Cups, Super Cups & Continental)
+  const gate4LeagueOnly =
+    !teamIntel.scope.isDomesticCup &&
+    !teamIntel.scope.isInternational &&
+    context !== 'CUP_VARIANCE';
+
+  const allFourGatesPassed =
+    gate1OppCeiling && gate2CombinedUnder240 && gate3Parity && gate4LeagueOnly;
+
+  let htFtDraw = null;
+  if (htFtClubsMatched.length > 0 || (allFourGatesPassed && drawModel.probHtOrFtDrawPct >= 57.0)) {
+    const failedGates = [];
+    if (!gate1OppCeiling) failedGates.push(`G1 Opp Scoring (${maxScoringRate} ≥ 1.80)`);
+    if (!gate2CombinedUnder240) failedGates.push(`G2 Combined xG (${combinedGoalAvg} ≥ 2.40)`);
+    if (!gate3Parity) {
+      failedGates.push(
+        pointsGap !== null
+          ? `G3 Table Gap (${pointsGap} pts > 5)`
+          : `G3 Odds Mismatch (${o1.toFixed(2)} vs ${o2.toFixed(2)})`
+      );
+    }
+    if (!gate4LeagueOnly) failedGates.push(`G4 Non-League (${teamIntel.scope.shortLabel})`);
+
+    const evHtOrFtPct = computeExpectedValue(
+      drawModel.probHtOrFtDrawPct / 100,
+      drawModel.estOddHtOrFtDraw
+    );
+    const kellyHtOrFtPct = allFourGatesPassed
+      ? computeQuarterKellyStake(drawModel.probHtOrFtDrawPct / 100, drawModel.estOddHtOrFtDraw, 1.16)
+      : 0;
+
+    const statusLabel = allFourGatesPassed
+      ? htFtClubsMatched.length > 0
+        ? 'ANCHOR CLUB · ALL 4 GATES ✓'
+        : 'ORGANIC 4/4 GATES PARITY ✓'
+      : `SKIP · FAILED ${failedGates.length} GATE${failedGates.length === 1 ? '' : 'S'}`;
+
+    const executionTip = allFourGatesPassed
+      ? `Passes all 4 Gates! Betwinner → "1st Half or Match Result — X" (Target ≥ @${drawModel.targetOddHtOrFtDraw.toFixed(2)}) vs Plain "1H Draw" (≥ @${drawModel.targetOdd1HDraw.toFixed(2)}). Max 1–2 legs, Quarter-Kelly ≤ 3%.`
+      : `Strict 4-Gate Skip (${failedGates.join(' · ')}) — do NOT stake pre-match when any gate fails.`;
+
+    htFtDraw = {
+      qualified: true,
+      isAnchorClub: htFtClubsMatched.length > 0,
+      matchedClubs: htFtClubsMatched,
+      hasTier1HtClub,
+      hasTier2FtClub,
+      ...drawModel,
+      maxScoringRate,
+      combinedGoalAvg,
+      pointsGap,
+      marketSpread,
+      gate1OppCeiling,
+      gate2CombinedUnder240,
+      gate3Parity,
+      gate4LeagueOnly,
+      allFourGatesPassed,
+      failedGates,
+      evHtOrFtPct,
+      kellyHtOrFtPct,
+      statusLabel,
+      executionTip,
+    };
+  }
+
   const passCount = engines.filter((e) => e.vote === 'PASS').length;
   const neutralCount = engines.filter((e) => e.vote === 'NEUTRAL').length;
   const failCount = engines.filter((e) => e.vote === 'FAIL').length;
@@ -934,6 +1038,7 @@ export function buildAnalyzedSystemMatch(raw) {
     goalStepDown,
     streakInfo,
     secondHalfHighest,
+    htFtDraw,
     isSlowStart,
     hasVerifiedIntervalStats,
     earlyGoalPctHome: earlyH,
