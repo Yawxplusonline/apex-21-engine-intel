@@ -89,6 +89,68 @@ export function AuditModal({ match, onClose }) {
           </div>
         )}
 
+        {/* Team vs Match Fail Attribution & Tip Support Summary */}
+        {match.tipSupport && (
+          <div className="rounded-xl border border-slate-700/80 bg-slate-950/90 p-3.5 text-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+              <span className="font-black uppercase tracking-wide text-emerald-300">
+                Fail Engine Attribution &amp; Tip Support — {match.tipSupport.supportLabel}
+              </span>
+              <div className="num-tabular flex items-center gap-2 text-[11px] font-bold">
+                <span className="rounded bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-rose-300">
+                  Team Fails: {match.tipSupport.teamFails.length}
+                </span>
+                <span className="rounded bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-amber-300">
+                  Match/Market Fails: {match.tipSupport.matchFails.length}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-slate-200 leading-relaxed">{match.tipSupport.supportHeadline}</p>
+            <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-200 font-semibold">
+              Tip Support Verdict: {match.tipSupport.supportAction}
+            </p>
+
+            {(match.tipSupport.teamFails.length > 0 || match.tipSupport.matchFails.length > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="rounded-lg border border-rose-500/25 bg-rose-500/5 p-2.5 space-y-1">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-rose-300">
+                    Fails Against Team ({match.tipSupport.teamFails.length})
+                  </p>
+                  {match.tipSupport.teamFails.length === 0 ? (
+                    <p className="text-[11px] text-emerald-300">None — backed team passes all team-level checks.</p>
+                  ) : (
+                    <ul className="space-y-1 text-[11px] text-slate-300">
+                      {match.tipSupport.teamFails.map((f) => (
+                        <li key={f.id}>
+                          <strong className="text-rose-300">{f.id} ({f.target}):</strong> {f.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-2.5 space-y-1">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                    Fails Against Match / Market ({match.tipSupport.matchFails.length})
+                  </p>
+                  {match.tipSupport.matchFails.length === 0 ? (
+                    <p className="text-[11px] text-emerald-300">None — match context &amp; bookmaker odds are clean.</p>
+                  ) : (
+                    <ul className="space-y-1 text-[11px] text-slate-300">
+                      {match.tipSupport.matchFails.map((f) => (
+                        <li key={f.id}>
+                          <strong className="text-amber-300">{f.id} ({f.target}):</strong> {f.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
           {match.engines.map((eng) => {
             const badgeStyle =
@@ -99,16 +161,32 @@ export function AuditModal({ match, onClose }) {
                 : 'bg-rose-500/20 text-rose-300 border border-rose-500/35';
 
             return (
-              <div key={eng.id} className="rounded-xl border border-slate-800 bg-slate-950/85 p-3">
+              <div key={eng.id} className="rounded-xl border border-slate-800 bg-slate-950/85 p-3 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-extrabold text-emerald-300">
                     {eng.id} · {eng.name}
                   </span>
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${badgeStyle}`}>
-                    {eng.vote}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {eng.scope && (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                          eng.scope === 'TEAM'
+                            ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                            : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                        }`}
+                      >
+                        {eng.scope === 'TEAM' ? `TEAM: ${eng.target}` : 'MATCH / MKT'}
+                      </span>
+                    )}
+                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${badgeStyle}`}>
+                      {eng.vote}
+                    </span>
+                  </div>
                 </div>
-                <p className="mt-1 text-slate-400">{eng.note}</p>
+                {eng.vote === 'FAIL' && eng.reason && (
+                  <p className="text-[11px] font-semibold text-rose-300">{eng.reason}</p>
+                )}
+                <p className="text-slate-400">{eng.note}</p>
               </div>
             );
           })}

@@ -355,25 +355,54 @@ export function buildAnalyzedSystemMatch(raw) {
   const qProb = Number((1 - modelProb).toFixed(3));
   const rawFullKellyPct = bDec > 0 ? Number((((bDec * modelProb - qProb) / bDec) * 100).toFixed(1)) : 0;
 
+  // Determine which team is backed & which team is affected by any team-specific fails
+  const backedTeam = pick === 'X2' ? awayTeam : pick === '1X' ? homeTeam : `${homeTeam} / ${awayTeam}`;
+  const oppTeam = pick === 'X2' ? homeTeam : awayTeam;
+
+  const detectHeadlineTeam = (headline) => {
+    const hl = String(headline || '').toLowerCase();
+    const hShort = homeTeam.toLowerCase().replace(/\b(fc|sc|ac|cf|cr|ir|js|mc|as)\b/g, '').trim().split(/\s+/)[0];
+    const aShort = awayTeam.toLowerCase().replace(/\b(fc|sc|ac|cf|cr|ir|js|mc|as)\b/g, '').trim().split(/\s+/)[0];
+    if (hShort && hl.includes(hShort)) return homeTeam;
+    if (aShort && hl.includes(aShort)) return awayTeam;
+    return backedTeam;
+  };
+
+  const spineAffectedTeam = spine?.rssHeadline ? detectHeadlineTeam(spine.rssHeadline) : backedTeam;
+  const turmoilAffectedTeam = offPitch?.turmoilHeadline ? detectHeadlineTeam(offPitch.turmoilHeadline) : backedTeam;
+  const fatiguedTeam =
+    pick === 'X2' && ((restHoursA !== null && restHoursA < 64) || (awayTravelKm !== null && awayTravelKm > 2000))
+      ? awayTeam
+      : homeTeam;
+
   const engines = [
     {
       id: 'E1',
       name: 'Dixon-Coles xG & Form',
+      scope: 'TEAM',
+      target: backedTeam,
       vote: e1Vote,
+      reason: e1Vote === 'FAIL' ? `Against ${backedTeam}: projected xG trails ${oppTeam} (${quant.lambdaH}–${quant.lambdaA})` : '',
       note: `Projected xG ${quant.lambdaH}–${quant.lambdaA} (${quant.hasRealGoalRates ? 'Real GF/GA + Market Prior' : 'Bayesian Market + PPG'}) · Form ${raw.homeForm || ppgH.toFixed(2) + ' PPG'} vs ${raw.awayForm || ppgA.toFixed(2) + ' PPG'}`,
     },
     {
       id: 'E2',
       name: 'Stakes & 2-Leg State',
+      scope: 'MATCH',
+      target: 'Match Competition',
       vote: e2Vote,
+      reason: e2Vote === 'FAIL' ? 'Against Match: Knockout Cup / rotation variance increases upset risk' : '',
       note: context === 'CUP_VARIANCE' ? 'Knockout cup / rotation variance flagged (damped model)' : 'Regular league points motivation verified',
     },
     {
       id: 'E3',
       name: 'Spine & Suspensions',
+      scope: 'TEAM',
+      target: spineAffectedTeam,
       vote: e3Vote,
+      reason: e3Vote === 'FAIL' ? `Against ${spineAffectedTeam}: confirmed spine injury/suspension alert in live RSS` : '',
       note: spineAlert
-        ? `RSS Injury/Spine Alert: "${spine.rssHeadline.slice(0, 95)}"`
+        ? `RSS Injury/Spine Alert (${spineAffectedTeam}): "${spine.rssHeadline.slice(0, 95)}"`
         : hasLineups
         ? 'Confirmed starting XI spine (GK/CB/DM) verified'
         : spine
@@ -383,25 +412,40 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E4',
       name: 'Tactical & Pitch/Climate',
+      scope: 'MATCH',
+      target: 'Match Conditions',
       vote: e4Vote,
+      reason: e4Vote === 'FAIL' ? 'Against Match: Severe weather, heavy wind, or high altitude disrupts control' : '',
       note: `${venueSurface ? `${venueSurface} · ` : ''}${weather ? `${weather.tempC}°C, Wind ${weather.windKmh} km/h, Rain ${weather.precipMm}mm · ` : ''}${federation.style}`,
     },
     {
       id: 'E5',
       name: 'EV %, Implied Value & Steam',
+      scope: 'MATCH',
+      target: 'Match Market Price',
       vote: e5Vote,
+      reason:
+        e5Vote === 'FAIL'
+          ? `Against Match Market: ${evPct < 0 ? `Negative EV (${evPct}%) vs fair @${fairOdd.toFixed(2)}` : overround > 108.5 ? `High bookmaker juice (${overround}%)` : `Reverse line drift (${steamPct}%)`}`
+          : '',
       note: `EV ${evPct >= 0 ? '+' : ''}${evPct}% (Model ${modelProbPct}% vs Fair ${fairOdd.toFixed(2)}) · Overround ${overround}% · Steam ${steamPct >= 0 ? '+' : ''}${steamPct}%`,
     },
     {
       id: 'E6',
       name: 'Game State & Intervals',
+      scope: 'MATCH',
+      target: 'Match Tempo',
       vote: e6Vote,
+      reason: e6Vote === 'FAIL' ? 'Against Match Tempo: Elevated early 1–15m goal volatility' : '',
       note: `Poisson 5m U0.5: ${(quant.probs.under05_5m * 100).toFixed(1)}% · 10m Draw: ${(quant.probs.draw_10m * 100).toFixed(1)}% (${hasVerifiedIntervalStats ? 'Verified H2H' : 'Poisson Est.'})`,
     },
     {
       id: 'E7',
       name: 'Referee Profiling',
+      scope: 'MATCH',
+      target: 'Match Official',
       vote: e7Vote,
+      reason: e7Vote === 'FAIL' ? 'Against Match Official: High foul/card tempo-killer referee profile' : '',
       note: refStats
         ? `${refStats.name} · Avg ${refStats.avgCards} cards, ${refStats.avgFouls} fouls, ${(refStats.penRate * 100).toFixed(0)}% pen/g (${refStats.style})`
         : 'Awaiting referee assignment',
@@ -409,9 +453,12 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E8',
       name: 'Off-Pitch & Psychology',
+      scope: 'TEAM',
+      target: turmoilAffectedTeam,
       vote: e8Vote,
+      reason: e8Vote === 'FAIL' ? `Against ${turmoilAffectedTeam}: Active off-pitch wage/dressing-room turmoil detected` : '',
       note: offPitch?.turmoilAlert
-        ? `Turmoil Alert (Google News RSS): "${offPitch.turmoilHeadline.slice(0, 90)}"`
+        ? `Turmoil Alert (${turmoilAffectedTeam}): "${offPitch.turmoilHeadline.slice(0, 90)}"`
         : offPitch?.managerBounceAlert
         ? `Manager Bounce Watch (<21d): "${offPitch.managerHeadline.slice(0, 90)}"`
         : offPitch
@@ -421,7 +468,15 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E9',
       name: 'Variance & Trap Shield',
+      scope: 'MATCH',
+      target: 'Match Market Price',
       vote: e9Vote,
+      reason:
+        e9Vote === 'FAIL'
+          ? pickOdd < 1.16
+            ? `Against Match Price: Odd @${pickOdd.toFixed(2)} breaches ≥1.16 minimum safety floor (needs >${((1 / pickOdd) * 100).toFixed(1)}% win rate)`
+            : `Against Match Price: Negative EV (${evPct}%) offers poor risk-reward vs fair @${fairOdd.toFixed(2)}`
+          : '',
       note:
         pickOdd < 1.16
           ? `Rejected sub-1.16 floor (${pickOdd.toFixed(2)} needs >${((1 / pickOdd) * 100).toFixed(1)}% hit rate to break even)`
@@ -432,7 +487,10 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E10',
       name: 'Quarter-Kelly Bankroll Cap',
+      scope: 'MATCH',
+      target: 'Match Stake Sizing',
       vote: e10Vote,
+      reason: e10Vote === 'FAIL' ? `Against Match Stake: 0% Kelly allocation (requires +EV and odd ≥1.16)` : '',
       note:
         kellyStakePct > 0
           ? `0.25 × ((${bDec}×${modelProb.toFixed(2)}) - ${qProb}) / ${bDec} = ${kellyStakePct}% bankroll (Full Kelly ${rawFullKellyPct}%, capped 3.0%)`
@@ -441,7 +499,10 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E11',
       name: 'Set-Piece xG / xGA',
+      scope: 'TEAM',
+      target: backedTeam,
       vote: e11Vote,
+      reason: e11Vote === 'FAIL' ? `Against ${backedTeam}: Trails ${oppTeam} in set-piece xG threat (${spStats?.homeSetPieceXg} vs ${spStats?.awaySetPieceXg})` : '',
       note: spStats
         ? `Home SP xG ${spStats.homeSetPieceXg} / xGA ${spStats.homeSetPieceXga} (${spStats.homeCornerSharePct}% share) vs Away SP xG ${spStats.awaySetPieceXg} / xGA ${spStats.awaySetPieceXga}`
         : 'Awaiting set-piece breakdown',
@@ -449,7 +510,10 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E12',
       name: '5-Sub Bench Depth',
+      scope: 'TEAM',
+      target: backedTeam,
       vote: e12Vote,
+      reason: e12Vote === 'FAIL' ? `Against ${backedTeam}: Thinner post-60' bench depth than ${oppTeam} (${bench?.homeScore} vs ${bench?.awayScore})` : '',
       note: bench
         ? `Home Bench ${bench.homeScore}/10 (${bench.homeTier}) vs Away Bench ${bench.awayScore}/10 (${bench.awayTier}) · Post-60' finisher rating`
         : 'Awaiting squad bench depth',
@@ -457,13 +521,19 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E13',
       name: 'Recovery & Travel Hours',
+      scope: 'TEAM',
+      target: fatiguedTeam,
       vote: e13Vote,
+      reason: e13Vote === 'FAIL' ? `Against ${fatiguedTeam}: Short rest (<64h) or >2,000km travel fatigue risk` : '',
       note: `Rest: Home ${restHoursH ?? 96}h vs Away ${restHoursA ?? 96}h${awayTravelKm !== null ? ` · Away Haversine Travel: ${awayTravelKm.toLocaleString()} km` : ''}${hasFatigueRisk ? ' (FATIGUE FLAG)' : ''}`,
     },
     {
       id: 'E14',
       name: 'CLV & Sharp Benchmark',
+      scope: 'MATCH',
+      target: 'Match Market Line',
       vote: e14Vote,
+      reason: e14Vote === 'FAIL' ? 'Against Match Line: Bookmaker price trails Pinnacle sharp line' : '',
       note:
         sharpEdgePct !== null
           ? `vs Pinnacle (${pinnacleOdd.toFixed(2)}): ${sharpEdgePct >= 0 ? '+' : ''}${sharpEdgePct}% sharp edge`
@@ -472,7 +542,10 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E15',
       name: '45–60m XI Execution Gate',
+      scope: 'MATCH',
+      target: 'Match Pre-KO Gate',
       vote: e15Vote,
+      reason: '',
       note: hasLineups
         ? 'Confirmed StartXI verified inside 45–60m execution window'
         : minsToKo !== null && minsToKo > 60
@@ -484,19 +557,28 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E16',
       name: 'Uncertainty (Shannon Entropy)',
+      scope: 'MATCH',
+      target: 'Match Dispersion',
       vote: e16Vote,
+      reason: e16Vote === 'FAIL' ? `Against Match: High 3-way coin-flip entropy (${entropy.normalizedPct}% dispersion)` : '',
       note: `Shannon entropy ${entropy.bits} bits (${entropy.normalizedPct}% 1X2 dispersion) · Top score: ${quant.topScores[0]?.score} (${quant.topScores[0]?.pct}%)`,
     },
     {
       id: 'E17',
       name: 'Stadium & Venue Context',
+      scope: 'MATCH',
+      target: 'Match Venue',
       vote: e17Vote,
+      reason: e17Vote === 'FAIL' ? 'Against Match Venue: Severe rain/wind or high altitude (>2,000m)' : '',
       note: `${raw.venueName || 'Home Venue'}${raw.venueCity ? ` (${raw.venueCity})` : ''}${venueCapacity ? ` · Cap ${venueCapacity.toLocaleString()}` : ''}${venueSurface ? ` · ${venueSurface}` : ''}${weather ? ` · ${weather.tempC}°C, ${weather.elevationM}m elev (${weather.source})` : ''}`,
     },
     {
       id: 'E18',
       name: 'Active Fanbase & Fortress',
+      scope: 'TEAM',
+      target: homeTeam,
       vote: e18Vote,
+      reason: e18Vote === 'FAIL' ? `Against ${homeTeam}: Weak home unbeaten fortress (${homeUnbeatenPct}% < 60%)` : '',
       note:
         homeUnbeatenPct !== null && avgFillPct !== null
           ? `Home Unbeaten (1X): ${homeUnbeatenPct}% · Avg Stadium Fill: ${avgFillPct}%${bothVerified ? ' · Elite +14% Fortress' : ''}`
@@ -505,22 +587,80 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E19',
       name: 'Bookmaker Juice Audit',
+      scope: 'MATCH',
+      target: 'Match Bookmaker',
       vote: e19Vote,
+      reason: e19Vote === 'FAIL' ? `Against Match Bookmaker: Excessive ${overround}% overround (>110% margin)` : '',
       note: overround > 110 ? `Extreme bookmaker margin (${overround}%)` : `Bookmaker overround ${overround}%`,
     },
     {
       id: 'E20',
       name: `${federation.code} Business Teams`,
+      scope: 'MATCH',
+      target: 'Federation Context',
       vote: e20Vote,
+      reason: '',
       note: `${federation.name} qualification & commercial stakes`,
     },
     {
       id: 'E21',
       name: `${federation.code} Play Patterns`,
+      scope: 'MATCH',
+      target: 'Federation DNA',
       vote: e21Vote,
+      reason: '',
       note: federation.style,
     },
   ];
+
+  // Synthesize Team vs Match Fail Attribution & Actionable Tip Support Verdict
+  const teamFails = engines.filter((e) => e.vote === 'FAIL' && e.scope === 'TEAM');
+  const matchFails = engines.filter((e) => e.vote === 'FAIL' && e.scope === 'MATCH');
+
+  let supportLabel = 'FULL TIP SUPPORT';
+  let supportTone = 'emerald';
+  let supportAction = `Back ${backedTeam} (${pick} @ ${pickOdd.toFixed(2)}) — Quarter-Kelly ${kellyStakePct}% stake.`;
+  let supportHeadline = '';
+
+  if (teamFails.length === 0 && matchFails.length === 0) {
+    supportLabel = 'FULL TIP SUPPORT (TEAM + MARKET)';
+    supportTone = 'emerald';
+    supportHeadline = `Strong support for ${backedTeam} (${pick}): 0 team flaws and 0 match/market flags. Model gives ${modelProbPct}% (fair @${fairOdd.toFixed(2)}) vs bookie @${pickOdd.toFixed(2)} (+${evPct}% EV).`;
+  } else if (teamFails.length === 0 && matchFails.length > 0) {
+    if (pickOdd < 1.16) {
+      supportLabel = `TEAM SUPPORTED · MATCH PRICE TOO SHORT`;
+      supportTone = 'sky';
+      supportHeadline = `${backedTeam} (${pick}) is strongly supported on football merit (0 team fails, ${modelProbPct}% model prob, ${quant.lambdaH}–${quant.lambdaA} xG), but ${matchFails.length} engine(s) fail against the Match Market Price (@${pickOdd.toFixed(2)} is below the 1.16 floor with ${evPct}% EV).`;
+      supportAction = `Do NOT stake pre-match @${pickOdd.toFixed(2)}. Wait for live in-play odds ≥ ${Math.max(1.18, fairOdd).toFixed(2)} or skip to protect bankroll.`;
+    } else {
+      supportLabel = `TEAM SUPPORTED · MATCH MARKET CAUTION`;
+      supportTone = 'amber';
+      supportHeadline = `${backedTeam} (${pick}) passes every team check (0 team fails, ${modelProbPct}% model prob), but ${matchFails.length} engine(s) fail against the Match/Market (${matchFails.map((f) => f.id).join(', ')} — ${evPct}% EV vs fair @${fairOdd.toFixed(2)}).`;
+      supportAction = `Only consider ${backedTeam} (${pick}) if odds drift ≥ ${fairOdd.toFixed(2)} to turn EV positive; otherwise skip.`;
+    }
+  } else if (teamFails.length > 0 && matchFails.length === 0) {
+    supportLabel = `TEAM WARNING (${teamFails.map((f) => f.target).join(', ')})`;
+    supportTone = 'amber';
+    supportHeadline = `Market price is clean (@${pickOdd.toFixed(2)}, ${evPct >= 0 ? '+' : ''}${evPct}% EV), but ${teamFails.length} engine(s) fail directly against ${teamFails[0].target}: ${teamFails[0].reason}.`;
+    supportAction = `Verify starting XI 45m before kickoff before staking on ${backedTeam} (${pick}).`;
+  } else {
+    supportLabel = `TEAM + MATCH RISK (${teamFails.length} Team · ${matchFails.length} Match Fails)`;
+    supportTone = 'rose';
+    supportHeadline = `Fails against both ${teamFails[0].target} (${teamFails.map((f) => f.id).join(', ')}) and the Match/Market (${matchFails.map((f) => f.id).join(', ')} — ${evPct}% EV at @${pickOdd.toFixed(2)}).`;
+    supportAction = pickOdd < 1.16
+      ? `NO BET pre-match on ${backedTeam} (${pick} @${pickOdd.toFixed(2)}). High downside risk for minimal return.`
+      : `NO BET — wait for confirmed XI or price ≥ ${fairOdd.toFixed(2)}.`;
+  }
+
+  const tipSupport = {
+    backedTeam,
+    supportLabel,
+    supportTone,
+    supportHeadline,
+    supportAction,
+    teamFails: teamFails.map((f) => ({ id: f.id, name: f.name, target: f.target, reason: f.reason })),
+    matchFails: matchFails.map((f) => ({ id: f.id, name: f.name, target: f.target, reason: f.reason })),
+  };
 
   const passCount = engines.filter((e) => e.vote === 'PASS').length;
   const neutralCount = engines.filter((e) => e.vote === 'NEUTRAL').length;
@@ -584,6 +724,7 @@ export function buildAnalyzedSystemMatch(raw) {
     bothVerified,
     federation,
     engines,
+    tipSupport,
     isSlowStart,
     hasVerifiedIntervalStats,
     earlyGoalPctHome: earlyH,

@@ -96,6 +96,14 @@ export function MatchCard({
   const evPct = Number(match.evPct ?? 0);
   const kellyStake = Number(match.kellyStakePct ?? 0);
   const topScore = match.quant?.topScores?.[0];
+  const support = match.tipSupport || null;
+
+  const supportStyles = {
+    emerald: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
+    sky: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
+    amber: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
+    rose: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
+  };
 
   return (
     <article className={`mission-card ${tierClass} flex h-full flex-col justify-between rounded-2xl p-4 sm:p-5 gap-3.5`}>
@@ -231,6 +239,28 @@ export function MatchCard({
             <div className="bg-rose-500 transition-all duration-500" style={{ width: `${failWidth}%` }} />
           </div>
         </div>
+
+        {/* Team vs Match Fail Attribution & Tip Support Box */}
+        {support && (
+          <div className={`rounded-xl border p-2.5 text-[11px] space-y-1.5 ${supportStyles[support.supportTone] || supportStyles.amber}`}>
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="font-black uppercase tracking-wide text-[10px]">
+                {support.supportLabel}
+              </span>
+              <div className="num-tabular flex items-center gap-1.5 text-[10px] font-bold">
+                <span className={`rounded px-1.5 py-0.5 ${support.teamFails.length > 0 ? 'bg-rose-500/20 text-rose-200' : 'bg-emerald-500/20 text-emerald-200'}`}>
+                  Team Fails: {support.teamFails.length}
+                </span>
+                <span className={`rounded px-1.5 py-0.5 ${support.matchFails.length > 0 ? 'bg-amber-500/20 text-amber-200' : 'bg-emerald-500/20 text-emerald-200'}`}>
+                  Match/Mkt Fails: {support.matchFails.length}
+                </span>
+              </div>
+            </div>
+            <p className="text-slate-200/90 leading-snug">
+              <strong className="text-white">Tip Support:</strong> {support.supportAction}
+            </p>
+          </div>
+        )}
 
         {/* 1 / X / 2 Odds Strip */}
         <div className="num-tabular grid grid-cols-3 gap-2 rounded-xl border border-slate-800/90 bg-slate-950/80 p-1.5 text-center text-[11px]">
