@@ -32,7 +32,9 @@ import {
   syncHistoryLedger,
 } from './engine/storage.js';
 import { MatchCard } from './components/MatchCard.jsx';
+import { BetNowSection } from './components/BetNowSection.jsx';
 import { GreenLightSniperPanel } from './components/GreenLightSniperPanel.jsx';
+import { buildUnifiedSniperTips } from './engine/sniper.js';
 import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
 import { FiveMinuteIntervalSection } from './components/FiveMinuteIntervalSection.jsx';
 import { GoalStepDownSection } from './components/GoalStepDownSection.jsx';
@@ -43,6 +45,7 @@ import { HistoryLedgerSection } from './components/HistoryLedgerSection.jsx';
 import { AuditModal, ScannerModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
+  { href: '#bet-now-section', label: '🟢 Bet Now', highlight: true },
   { href: '#sniper-section', label: 'Green-Light Sniper' },
   { href: '#pillars-section', label: '21-Pillar Core' },
   { href: '#targets-section', label: 'Targets' },
@@ -437,6 +440,19 @@ export default function App() {
     return counts;
   }, [activeTodayMatches, tomorrowMatches]);
 
+  // Unified 5-engine Sniper & Green-Light tips (shared between BetNowSection & GreenLightSniperPanel)
+  const allSniperTips = useMemo(
+    () =>
+      buildUnifiedSniperTips({
+        todayMatches,
+        tomorrowMatches,
+        nowMs,
+        liveOddOverrides,
+        bankrollNum,
+      }),
+    [todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum]
+  );
+
   const handleSyncFromBookmakers = useCallback(
     async (manual = false) => {
       setSyncing(true);
@@ -712,7 +728,11 @@ export default function App() {
               <a
                 key={item.href}
                 href={item.href}
-                className="shrink-0 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-emerald-500/45 hover:text-emerald-300"
+                className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                  item.highlight
+                    ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                    : 'border-slate-800 bg-slate-900/80 font-semibold text-slate-300 hover:border-emerald-500/45 hover:text-emerald-300'
+                }`}
               >
                 {item.label}
               </a>
@@ -762,11 +782,22 @@ export default function App() {
           </div>
         </section>
 
+        {/* Bet Now — Dedicated Green-Light Execution Deck */}
+        <BetNowSection
+          tips={allSniperTips}
+          bankrollNum={bankrollNum}
+          liveOddOverrides={liveOddOverrides}
+          onLiveOddChange={handleLiveOddChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
         {/* Live Target-Odds Sniper & Green-Light Stake Trigger */}
         <GreenLightSniperPanel
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
+          precomputedTips={allSniperTips}
           bankroll={bankroll}
           onBankrollChange={handleBankrollChange}
           liveOddOverrides={liveOddOverrides}
