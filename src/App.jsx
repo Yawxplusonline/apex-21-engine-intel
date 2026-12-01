@@ -983,7 +983,7 @@ export default function App() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search team, system league, federation, or market (e.g., Bayern, Inter, MC Oran, JS Kabylie, 1X, X2, Over 1.5)..."
+                placeholder="Search team, system league, federation, or market (e.g., Bayern, Inter, Arsenal, Barcelona, 1X, X2, Over 1.5)..."
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
               />
             </div>

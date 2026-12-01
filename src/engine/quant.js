@@ -27,7 +27,6 @@ const LEAGUE_GOAL_BASELINES = {
   argentina: { avgGoals: 1.10, homeAdv: 1.13, rho: -0.07 },
   argentina_nac: { avgGoals: 1.00, homeAdv: 1.14, rho: -0.08 },
   morocco: { avgGoals: 1.06, homeAdv: 1.13, rho: -0.07 },
-  algeria: { avgGoals: 1.02, homeAdv: 1.14, rho: -0.08 },
   egypt: { avgGoals: 1.08, homeAdv: 1.12, rho: -0.07 },
   iran: { avgGoals: 1.00, homeAdv: 1.13, rho: -0.08 },
   southafrica: { avgGoals: 1.05, homeAdv: 1.11, rho: -0.07 },

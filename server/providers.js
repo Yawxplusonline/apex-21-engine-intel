@@ -6,7 +6,6 @@ const API_FOOTBALL_LEAGUE_MAP = {
   // Official API-Football league IDs for your 17 system leagues
   120: { id: 'denmark2', label: 'Denmark 1st Division' },
   200: { id: 'morocco', label: 'Morocco Botola Pro' },
-  186: { id: 'algeria', label: 'Algeria Ligue 1' },
   233: { id: 'egypt', label: 'Egypt Premier League' },
   290: { id: 'iran', label: 'Iran Persian Gulf Pro League' },
   288: { id: 'southafrica', label: 'South African PSL' },

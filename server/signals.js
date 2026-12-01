@@ -14,12 +14,6 @@ const CLUB_ATLAS = [
   { match: /genoa/i, city: 'Genoa', lat: 44.4165, lon: 8.9525, venue: 'Stadio Luigi Ferraris', surface: 'Natural Grass', capacity: 33205, avgFillPct: 89, homeUnbeatenPct: 68, benchTier: 'AVERAGE', benchScore: 6.4, setPieceShare: 0.28 },
   { match: /belouizdad/i, city: 'Algiers', lat: 36.7599, lon: 3.0005, venue: 'Stade du 5 Juillet 1962', surface: 'Natural Grass', capacity: 64000, avgFillPct: 74, homeUnbeatenPct: 89, benchTier: 'STRONG', benchScore: 8.1, setPieceShare: 0.33 },
   { match: /douanes/i, city: 'Nouakchott', lat: 18.0858, lon: -15.9785, venue: 'Stade Cheikha Ould Boïdiya', surface: 'Artificial Turf', capacity: 8200, avgFillPct: 62, homeUnbeatenPct: 74, benchTier: 'LIMITED', benchScore: 5.5, setPieceShare: 0.26 },
-  { match: /akbou/i, city: 'Béjaïa', lat: 36.7515, lon: 5.0557, venue: 'Stade de l\'Unité Maghrébine', surface: 'Artificial Turf', capacity: 18000, avgFillPct: 78, homeUnbeatenPct: 82, benchTier: 'SOLID', benchScore: 6.9, setPieceShare: 0.31 },
-  { match: /temouchent/i, city: 'Aïn Témouchent', lat: 35.2975, lon: -1.1404, venue: 'Stade Omar Oucief', surface: 'Artificial Turf', capacity: 11500, avgFillPct: 65, homeUnbeatenPct: 70, benchTier: 'LIMITED', benchScore: 5.9, setPieceShare: 0.27 },
-  { match: /ben aknoun/i, city: 'Algiers', lat: 36.7640, lon: 3.0095, venue: 'Stade du 20 Août 1955', surface: 'Artificial Turf', capacity: 15000, avgFillPct: 64, homeUnbeatenPct: 71, benchTier: 'AVERAGE', benchScore: 6.3, setPieceShare: 0.28 },
-  { match: /mc oran|oran/i, city: 'Oran', lat: 35.7294, lon: -0.5489, venue: 'Miloud Hadefi Stadium', surface: 'Natural Grass', capacity: 40143, avgFillPct: 76, homeUnbeatenPct: 79, benchTier: 'SOLID', benchScore: 7.2, setPieceShare: 0.30 },
-  { match: /saoura/i, city: 'Béchar', lat: 31.6167, lon: -2.2167, venue: 'Stade du 20 Août 1955 (Béchar)', surface: 'Artificial Turf', capacity: 20000, avgFillPct: 82, homeUnbeatenPct: 84, benchTier: 'SOLID', benchScore: 7.0, setPieceShare: 0.32 },
-  { match: /kabylie/i, city: 'Tizi Ouzou', lat: 36.7279, lon: 4.0063, venue: 'Hocine Aït Ahmed Stadium', surface: 'Natural Grass', capacity: 50766, avgFillPct: 84, homeUnbeatenPct: 83, benchTier: 'STRONG', benchScore: 7.8, setPieceShare: 0.33 },
   { match: /tanger/i, city: 'Tangier', lat: 35.7412, lon: -5.8581, venue: 'Ibn Batouta Stadium', surface: 'Natural Grass', capacity: 65000, avgFillPct: 78, homeUnbeatenPct: 80, benchTier: 'SOLID', benchScore: 7.2, setPieceShare: 0.31 },
   { match: /agadir/i, city: 'Agadir', lat: 30.4270, lon: -9.5403, venue: 'Stade Adrar', surface: 'Natural Grass', capacity: 45480, avgFillPct: 68, homeUnbeatenPct: 72, benchTier: 'AVERAGE', benchScore: 6.5, setPieceShare: 0.28 },
   { match: /al ahly/i, city: 'Cairo', lat: 30.0691, lon: 31.3123, venue: 'Cairo International Stadium', surface: 'Natural Grass', capacity: 75000, avgFillPct: 85, homeUnbeatenPct: 94, benchTier: 'ELITE', benchScore: 8.8, setPieceShare: 0.35 },
@@ -66,7 +60,6 @@ const CLUB_ATLAS = [
 
 // League-level Referee & Climate Fallbacks when specific official isn't announced yet
 const LEAGUE_REFEREE_PROFILES = {
-  algeria: { avgCards: 4.8, avgFouls: 27.4, penRate: 0.26, style: 'Physical North African whistle · moderate card control' },
   morocco: { avgCards: 4.6, avgFouls: 26.8, penRate: 0.28, style: 'Tactical Botola whistle · tight midfield fouls' },
   cafcc: { avgCards: 4.3, avgFouls: 25.9, penRate: 0.25, style: 'CAF continental panel · structured home tempo' },
   verified: { avgCards: 4.1, avgFouls: 22.8, penRate: 0.24, style: 'UEFA/Domestic top-tier panel · VAR-assisted precision' },
@@ -80,7 +73,6 @@ const LEAGUE_REFEREE_PROFILES = {
 };
 
 const LEAGUE_DEFAULT_CITY = {
-  algeria: { city: 'Algiers', lat: 36.7538, lon: 3.0588, surface: 'Artificial Turf', capacity: 25000, avgFillPct: 72, homeUnbeatenPct: 78 },
   morocco: { city: 'Casablanca', lat: 33.5731, lon: -7.5898, surface: 'Natural Grass', capacity: 45000, avgFillPct: 74, homeUnbeatenPct: 79 },
   southafrica: { city: 'Johannesburg', lat: -26.2041, lon: 28.0473, surface: 'Natural Grass', capacity: 40000, avgFillPct: 68, homeUnbeatenPct: 76 },
   ghana: { city: 'Accra', lat: 5.6037, lon: -0.1870, surface: 'Natural Grass', capacity: 35000, avgFillPct: 71, homeUnbeatenPct: 80 },
