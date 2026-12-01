@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Clock, Zap } from 'lucide-react';
 import { SECOND_HALF_HIGHEST_CLUBS } from '../engine/constants.js';
 import { getMatchPhase } from '../engine/analyzer.js';
+import { computeExpectedValue, computeQuarterKellyStake } from '../engine/quant.js';
 
 export function SecondHalfTerminalSection({ todayMatches, tomorrowMatches, nowMs, onInspect }) {
   const [dayScope, setDayScope] = useState('TODAY');
@@ -164,12 +165,17 @@ export function SecondHalfTerminalSection({ todayMatches, tomorrowMatches, nowMs
             const o2h05 = parseFloat(pv.odd2hO05);
             let pivotWinner = null;
             if (Number.isFinite(o2h) && o2h > 1 && Number.isFinite(o2h05) && o2h05 > 1) {
+              const bestOdd = Math.max(o2h, o2h05);
+              // At 0-0 HT, 2H Highest & 2H Over 0.5 share identical probability P(2H Over 0.5)
+              const htProb = sh.prob2HOver05Pct / 100;
+              const htEv = computeExpectedValue(htProb, bestOdd);
+              const htKelly = computeQuarterKellyStake(htProb, bestOdd, 1.16);
               pivotWinner =
                 o2h > o2h05
-                  ? `TAKE "2H Highest" @ ${o2h.toFixed(2)} (+${((o2h - o2h05) * 100).toFixed(0)}bp edge over 2H O0.5)`
+                  ? `GREEN LIGHT: "2H Highest" @ ${o2h.toFixed(2)} (+${((o2h - o2h05) * 100).toFixed(0)}bp edge) · 0–0 HT EV ${htEv >= 0 ? '+' : ''}${htEv}% · Quarter-Kelly ${htKelly}%`
                   : o2h05 > o2h
-                  ? `TAKE "2H Over 0.5" @ ${o2h05.toFixed(2)} (+${((o2h05 - o2h) * 100).toFixed(0)}bp edge over 2H Highest)`
-                  : `EQUAL PRICE @ ${o2h.toFixed(2)} — Either market identical at 0–0 HT`;
+                  ? `GREEN LIGHT: "2H Over 0.5" @ ${o2h05.toFixed(2)} (+${((o2h05 - o2h) * 100).toFixed(0)}bp edge) · 0–0 HT EV ${htEv >= 0 ? '+' : ''}${htEv}% · Quarter-Kelly ${htKelly}%`
+                  : `EQUAL @ ${o2h.toFixed(2)} · 0–0 HT EV ${htEv >= 0 ? '+' : ''}${htEv}% · Quarter-Kelly ${htKelly}%`;
             }
 
             return (

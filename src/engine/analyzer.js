@@ -249,6 +249,10 @@ export function buildAnalyzedSystemMatch(raw) {
   const odd10m = safeOdd(raw.odd10mDraw, Number(Math.max(1.12, (1 / quant.probs.draw_10m) * 0.96).toFixed(2)));
   const ev5mPct = computeExpectedValue(quant.probs.under05_5m, odd5m);
   const ev10mPct = computeExpectedValue(quant.probs.draw_10m, odd10m);
+  const kelly5mPct = computeQuarterKellyStake(quant.probs.under05_5m, odd5m, 1.1);
+  const kelly10mPct = computeQuarterKellyStake(quant.probs.draw_10m, odd10m, 1.16);
+  const target5mOdd = Number(Math.max(1.1, (1 / Math.max(0.05, quant.probs.under05_5m)) * 1.02).toFixed(2));
+  const target10mOdd = Number(Math.max(1.18, (1 / Math.max(0.05, quant.probs.draw_10m)) * 1.02).toFixed(2));
 
   const intervalQualified =
     isSlowStart &&
@@ -706,6 +710,11 @@ export function buildAnalyzedSystemMatch(raw) {
   const estOddOver15 = safeOdd(raw.o15, Number(Math.max(1.08, quant.fairOdds.over15 * 0.95).toFixed(2)));
   const estOddOver05 = Number(Math.max(1.02, quant.fairOdds.over05 * 0.97).toFixed(2));
   const evOver15Pct = computeExpectedValue(quant.probs.over15, estOddOver15);
+  const evOver05Pct = computeExpectedValue(quant.probs.over05, estOddOver05);
+  const kellyOver15Pct = computeQuarterKellyStake(quant.probs.over15, estOddOver15, 1.16);
+  const kellyOver05Pct = computeQuarterKellyStake(quant.probs.over05, estOddOver05, 1.16);
+  const targetOver15Odd = Number(Math.max(1.18, quant.fairOdds.over15 * 1.02).toFixed(2));
+  const targetOver05Odd = Number(Math.max(1.18, quant.fairOdds.over05 * 1.02).toFixed(2));
 
   const isOver15Tier = o15ClubsMatched.length > 0;
   const isOver05Tier = o05ClubsMatched.length > 0;
@@ -748,6 +757,11 @@ export function buildAnalyzedSystemMatch(raw) {
         estOddOver15,
         estOddOver05,
         evOver15Pct,
+        evOver05Pct,
+        kellyOver15Pct,
+        kellyOver05Pct,
+        targetOver15Odd,
+        targetOver05Odd,
         executionAdvice: stepDownExecution,
         matchTeamsText,
       }
@@ -789,6 +803,11 @@ export function buildAnalyzedSystemMatch(raw) {
       executionTip = `Elevated Equal/Tie risk (${halfModel.probEqualPct}% tie prob · 2H O0.5 ${halfModel.prob2HOver05Pct}%). Wait for 0–0 HT pivot or verify ≥ ${Number((halfModel.fairOdd2HHigher * 1.04).toFixed(2))} value.`;
     }
 
+    const targetOdd2HHigher = Number((halfModel.fairOdd2HHigher * 1.03).toFixed(2));
+    const estOdd2HHigher = Number(Math.max(1.65, halfModel.fairOdd2HHigher * 0.97).toFixed(2));
+    const ev2HHigherPct = computeExpectedValue(halfModel.prob2HHigherPct / 100, estOdd2HHigher);
+    const kelly2HHigherPct = computeQuarterKellyStake(halfModel.prob2HHigherPct / 100, estOdd2HHigher, 1.16);
+
     secondHalfHighest = {
       qualified: true,
       matchedClubs: shClubsMatched,
@@ -800,7 +819,10 @@ export function buildAnalyzedSystemMatch(raw) {
       strictGate3,
       highTieRisk,
       isHalftimeZeroZero,
-      targetOdd2HHigher: Number((halfModel.fairOdd2HHigher * 1.03).toFixed(2)),
+      estOdd2HHigher,
+      ev2HHigherPct,
+      kelly2HHigherPct,
+      targetOdd2HHigher,
       statusLabel,
       executionTip,
     };
@@ -881,6 +903,10 @@ export function buildAnalyzedSystemMatch(raw) {
     odd10mDraw: odd10m,
     ev5mPct,
     ev10mPct,
+    kelly5mPct,
+    kelly10mPct,
+    target5mOdd,
+    target10mOdd,
     intervalQualified,
     ppgH,
     ppgA,

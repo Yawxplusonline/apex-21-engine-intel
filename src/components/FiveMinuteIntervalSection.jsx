@@ -149,7 +149,12 @@ export function FiveMinuteIntervalSection({ todayMatches, tomorrowMatches, nowMs
               </p>
               <div className="num-tabular grid grid-cols-2 gap-2 pt-1 text-xs">
                 <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-2.5">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">5-Min Window (00:00–04:59)</p>
+                  <div className="flex items-center justify-between gap-1">
+                    <p className="text-[10px] font-bold uppercase text-slate-400">5-Min (00:00–04:59)</p>
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-black text-cyan-300">
+                      {m.kelly5mPct > 0 ? `Kelly ${m.kelly5mPct}%` : `Wait ≥@${m.target5mOdd}`}
+                    </span>
+                  </div>
                   <p className="mt-0.5 font-black text-cyan-300">
                     Under 0.5 / Draw @ {Number(m.odd5mUnder05).toFixed(2)}
                   </p>
@@ -162,7 +167,12 @@ export function FiveMinuteIntervalSection({ todayMatches, tomorrowMatches, nowMs
                   </p>
                 </div>
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5">
-                  <p className="text-[10px] font-bold uppercase text-emerald-300">10-Min Value Window (00:00–09:59)</p>
+                  <div className="flex items-center justify-between gap-1">
+                    <p className="text-[10px] font-bold uppercase text-emerald-300">10-Min (00:00–09:59)</p>
+                    <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-black text-emerald-200">
+                      {m.kelly10mPct > 0 ? `Kelly ${m.kelly10mPct}%` : `Wait ≥@${m.target10mOdd}`}
+                    </span>
+                  </div>
                   <p className="mt-0.5 font-black text-white">
                     Result up to 10&apos; (X) @ {Number(m.odd10mDraw).toFixed(2)}
                   </p>

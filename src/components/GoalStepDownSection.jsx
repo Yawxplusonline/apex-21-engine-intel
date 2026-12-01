@@ -246,13 +246,23 @@ export function GoalStepDownSection({ todayMatches, tomorrowMatches, nowMs, onIn
                 <div className="space-y-2.5">
                   <div className="num-tabular grid grid-cols-2 gap-2 text-xs">
                     <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5">
-                      <p className="text-[10px] font-bold uppercase text-emerald-300">Over 1.5 Goals (Ex-O2.5)</p>
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-[10px] font-bold uppercase text-emerald-300">Over 1.5 (Ex-O2.5)</p>
+                        <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-black text-emerald-200">
+                          {g.kellyOver15Pct > 0 ? `Kelly ${g.kellyOver15Pct}%` : `Wait ≥@${g.targetOver15Odd}`}
+                        </span>
+                      </div>
                       <p className="mt-0.5 font-black text-white">
                         Model {g.probOver15Pct}% · Est @{g.estOddOver15.toFixed(2)}
                       </p>
                     </div>
                     <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-2.5">
-                      <p className="text-[10px] font-bold uppercase text-sky-300">Over 0.5 Goals (Ex-O1.5)</p>
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="text-[10px] font-bold uppercase text-sky-300">Over 0.5 (Ex-O1.5)</p>
+                        <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-black text-sky-200">
+                          {g.kellyOver05Pct > 0 ? `Kelly ${g.kellyOver05Pct}%` : `Live ≥@${g.targetOver05Odd}`}
+                        </span>
+                      </div>
                       <p className="mt-0.5 font-black text-white">
                         Model {g.probOver05Pct}% · Live ≥1.18
                       </p>
