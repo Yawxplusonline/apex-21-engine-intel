@@ -533,7 +533,7 @@ function attachSteamTelemetry(fixtures, isoDate, nowMs) {
     const velocityWindowMin = Math.max(1, Math.round((nowMs - ref20m.ts) / 60000));
     const sessionFavDropPct = Number((((openFav - curFav) / Math.max(1.01, openFav)) * 100).toFixed(1));
 
-    // Detect abrupt single-interval bookmaker lock-and-reopen jumps (>= 7.5% within <= 5 mins)
+    // Detect abrupt single-interval bookmaker lock-and-reopen jumps (>= 5.0% within <= 5 mins)
     let marketLockedDetected = false;
     for (let i = Math.max(1, hist.ticks.length - 10); i < hist.ticks.length; i++) {
       const prevT = hist.ticks[i - 1];
@@ -542,7 +542,7 @@ function attachSteamTelemetry(fixtures, isoDate, nowMs) {
         const pF = favIsHome ? prevT.o1 : prevT.o2;
         const cF = favIsHome ? currT.o1 : currT.o2;
         const jumpPct = ((pF - cF) / Math.max(1.01, pF)) * 100;
-        if (jumpPct >= 7.5) {
+        if (jumpPct >= 5.0) {
           marketLockedDetected = true;
           break;
         }

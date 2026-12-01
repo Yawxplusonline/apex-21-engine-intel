@@ -33,6 +33,7 @@ import {
 } from './engine/storage.js';
 import { MatchCard } from './components/MatchCard.jsx';
 import { BetNowSection } from './components/BetNowSection.jsx';
+import { SmartCashSection } from './components/SmartCashSection.jsx';
 import { GreenLightSniperPanel } from './components/GreenLightSniperPanel.jsx';
 import { buildUnifiedSniperTips } from './engine/sniper.js';
 import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
@@ -45,6 +46,7 @@ import { AuditModal, ScannerModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
   { href: '#bet-now-section', label: '🟢 Bet Now', highlight: true },
+  { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
   { href: '#sniper-section', label: 'Green-Light Sniper' },
   { href: '#pillars-section', label: '21-Pillar Core' },
   { href: '#targets-section', label: 'Targets' },
@@ -756,6 +758,8 @@ export default function App() {
                 className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
                   item.highlight
                     ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                    : item.highlightAmber
+                    ? 'border-amber-400/60 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
                     : 'border-slate-800 bg-slate-900/80 font-semibold text-slate-300 hover:border-emerald-500/45 hover:text-emerald-300'
                 }`}
               >
@@ -813,6 +817,18 @@ export default function App() {
           bankrollNum={bankrollNum}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
+          liveOddOverrides={liveOddOverrides}
+          onLiveOddChange={handleLiveOddChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
+        {/* Smart Cash — Real-Time 4-Signal Football.com Syndicate Steam & Alert Hub */}
+        <SmartCashSection
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          nowMs={nowMs}
+          bankrollNum={bankrollNum}
           liveOddOverrides={liveOddOverrides}
           onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}

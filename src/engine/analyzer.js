@@ -276,6 +276,7 @@ export function classifySteamForensics({
     isLowerOrSystemLeague,
     fastDrop,
     leakWindow,
+    earlyMorningWindow,
     lateAccaRush,
     marketLocked,
     smartScore,
@@ -284,6 +285,81 @@ export function classifySteamForensics({
     causeGuess,
     actionAdvice,
     contrarianHint,
+  };
+}
+
+/**
+ * Evaluates all 4 mandatory Smart Cash signals for Football.com / live system fixtures:
+ * 1. Speed: Violent 5–20m plunge (≥3.0% within ≤20m)
+ * 2. League Liquidity Profile: Mid/lower-tier & system leagues (low casual hype)
+ * 3. Pre-KO Timing Window: Early morning limits (≥300m) OR T-60–90m XI leak window (45–105m)
+ * 4. Lock Reaction & Bottom Cap: Market suspended/locked then dropped AND NOT crashed bottom (<20% ML / <12% DC)
+ */
+export function evaluateSmartCashSignals({
+  openOdd,
+  liveOdd,
+  dropMinutes = 120,
+  velocity20mDropPct = null,
+  matchName = '',
+  leagueId = '',
+  minsToKo = null,
+  isDoubleChance = true,
+  marketLocked = false,
+}) {
+  const o = safeOdd(openOdd, 1.5);
+  const c = safeOdd(liveOdd, 1.5);
+  const totalDropPct = Number((((o - c) / o) * 100).toFixed(1));
+  const effDropPct =
+    Number.isFinite(Number(velocity20mDropPct)) && Number(velocity20mDropPct) > totalDropPct
+      ? Number(velocity20mDropPct)
+      : totalDropPct;
+
+  const bottomCapPct = isDoubleChance ? 12.0 : 20.0;
+  const isCrashedBottom = totalDropPct >= bottomCapPct;
+  const isPublicGiant = PUBLIC_GIANT_RE.test(matchName);
+
+  // Signal 1: Violent 5–20m plunge across books (≥3.0% drop inside ≤20m)
+  const sig1Speed = effDropPct >= 3.0 && Number(dropMinutes) <= 20 && !isCrashedBottom;
+
+  // Signal 2: Mid/lower-tier & system leagues (non-public-giant)
+  const sig2League = Boolean(leagueId && leagueId !== 'verified') || !isPublicGiant;
+
+  // Signal 3: Pre-KO Timing Window (Early morning limits ≥300m OR T-60–90m XI leak 45–105m)
+  const inLeakWindow = minsToKo !== null && minsToKo >= 45 && minsToKo <= 105;
+  const inEarlyLimits = minsToKo !== null && minsToKo >= 300;
+  const sig3Timing = inLeakWindow || inEarlyLimits;
+  const timingLabel = inLeakWindow
+    ? `T-${minsToKo}m XI Leak Window ✓`
+    : inEarlyLimits
+    ? `Early Limits (T-${Math.round(minsToKo / 60)}h) ✓`
+    : minsToKo !== null && minsToKo > 105 && minsToKo < 300
+    ? `Pre-Leak (T-${Math.round(minsToKo / 60)}h)`
+    : minsToKo !== null && minsToKo >= 0
+    ? `Late Public Window (T-${minsToKo}m)`
+    : 'In-Play / Settled';
+
+  // Signal 4: Market suspends/locks then drops AND remains safely above bottom cap
+  const sig4LockAndCap = Boolean(marketLocked) && effDropPct >= 3.0 && !isCrashedBottom;
+
+  const signalsHit =
+    Number(sig1Speed) + Number(sig2League) + Number(sig3Timing) + Number(sig4LockAndCap);
+  const allFourMatched = sig1Speed && sig2League && sig3Timing && sig4LockAndCap;
+
+  return {
+    allFourMatched,
+    signalsHit,
+    totalDropPct,
+    effDropPct,
+    bottomCapPct,
+    isCrashedBottom,
+    sig1Speed,
+    sig2League,
+    sig3Timing,
+    sig4LockAndCap,
+    timingLabel,
+    inLeakWindow,
+    inEarlyLimits,
+    isPublicGiant,
   };
 }
 
@@ -490,6 +566,18 @@ export function buildAnalyzedSystemMatch(raw) {
     evPct,
     oppDcLabel,
     oppDcEvPct,
+  });
+
+  const smartCash = evaluateSmartCashSignals({
+    openOdd: openPickOdd,
+    liveOdd: pickOdd,
+    dropMinutes: st?.velocityWindowMin ?? 120,
+    velocity20mDropPct: st?.velocity20mDropPct ?? null,
+    matchName: raw.match || '',
+    leagueId,
+    minsToKo,
+    isDoubleChance: pick === '1X' || pick === 'X2',
+    marketLocked: Boolean(st?.marketLockedDetected),
   });
 
   const e1Vote = !hasRealForm
@@ -1142,6 +1230,7 @@ export function buildAnalyzedSystemMatch(raw) {
     openPickOdd,
     steamPct,
     steamForensics,
+    smartCash,
     consensus,
     passCount,
     neutralCount,
