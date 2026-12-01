@@ -101,8 +101,24 @@ export default function App() {
     }
   });
   const [liveOddOverrides, setLiveOddOverrides] = useState({});
+  const [evMode, setEvMode] = useState(() => {
+    try {
+      return localStorage.getItem('apex_21engine_evmode_v1') || 'STANDARD';
+    } catch {
+      return 'STANDARD';
+    }
+  });
 
   const bankrollNum = Math.max(10, Number(bankroll) || 1000);
+
+  const handleEvModeChange = useCallback((mode) => {
+    setEvMode(mode);
+    try {
+      localStorage.setItem('apex_21engine_evmode_v1', mode);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
 
   const handleBankrollChange = useCallback((val) => {
     setBankroll(val);
@@ -449,8 +465,9 @@ export default function App() {
         nowMs,
         liveOddOverrides,
         bankrollNum,
+        evMode,
       }),
-    [todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum]
+    [todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum, evMode]
   );
 
   const handleSyncFromBookmakers = useCallback(
@@ -786,6 +803,8 @@ export default function App() {
         <BetNowSection
           tips={allSniperTips}
           bankrollNum={bankrollNum}
+          evMode={evMode}
+          onEvModeChange={handleEvModeChange}
           liveOddOverrides={liveOddOverrides}
           onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
@@ -800,6 +819,8 @@ export default function App() {
           precomputedTips={allSniperTips}
           bankroll={bankroll}
           onBankrollChange={handleBankrollChange}
+          evMode={evMode}
+          onEvModeChange={handleEvModeChange}
           liveOddOverrides={liveOddOverrides}
           onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}

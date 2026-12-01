@@ -78,6 +78,84 @@ function evaluateMatrix(lambdaH, lambdaA, rho) {
   return { pHome, pDraw, pAway, pOver05, pOver15, pOver25, pBtts, scores };
 }
 
+/**
+ * Shin's Method De-Vigging for 3-Way Football (1X2) Markets.
+ * Solves for insider-trading fraction z in [0, 0.4) via 24-iteration bisection so sum(p_i(z)) = 1,
+ * correcting bookmaker favorite-longshot bias (much sharper than basic multiplicative normalization).
+ */
+export function computeShinDeVig(o1, ox, o2) {
+  const q1 = 1 / Math.max(1.01, Number(o1) || 2.1);
+  const qX = 1 / Math.max(1.01, Number(ox) || 3.1);
+  const q2 = 1 / Math.max(1.01, Number(o2) || 3.5);
+  const sumQ = q1 + qX + q2;
+
+  if (sumQ <= 1.0005) {
+    return { p1: q1 / sumQ, pX: qX / sumQ, p2: q2 / sumQ, shinZ: 0 };
+  }
+
+  const shinProb = (q, z) =>
+    (Math.sqrt(z * z + (4 * (1 - z) * q * q) / sumQ) - z) / (2 * (1 - z));
+
+  let lo = 0;
+  let hi = 0.45;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    const s = shinProb(q1, mid) + shinProb(qX, mid) + shinProb(q2, mid);
+    if (s > 1) lo = mid;
+    else hi = mid;
+  }
+
+  const z = (lo + hi) / 2;
+  const r1 = shinProb(q1, z);
+  const rX = shinProb(qX, z);
+  const r2 = shinProb(q2, z);
+  const norm = r1 + rX + r2 || 1;
+
+  return {
+    p1: r1 / norm,
+    pX: rX / norm,
+    p2: r2 / norm,
+    shinZ: Number((z * 100).toFixed(2)),
+  };
+}
+
+/**
+ * Standalone Dixon-Coles calculator from custom (lambdaH, lambdaA) for the Football.com Quick EV & 5x5 Heatmap tool.
+ */
+export function computeCustomDixonColes(lambdaH, lambdaA, rho = -0.06) {
+  const lH = Math.max(0.15, Math.min(4.5, Number(lambdaH) || 1.35));
+  const lA = Math.max(0.15, Math.min(4.5, Number(lambdaA) || 1.1));
+  const matrix = evaluateMatrix(lH, lA, rho);
+  const scoreGrid = [];
+  for (let h = 0; h <= 4; h++) {
+    const row = [];
+    for (let a = 0; a <= 4; a++) {
+      const cell = matrix.scores.find((s) => s.h === h && s.a === a);
+      row.push({ h, a, score: `${h}-${a}`, pct: Number(((cell?.prob || 0) * 100).toFixed(1)) });
+    }
+    scoreGrid.push(row);
+  }
+  const p1X = Math.min(0.99, matrix.pHome + matrix.pDraw);
+  const pX2 = Math.min(0.99, matrix.pAway + matrix.pDraw);
+  return {
+    lambdaH: Number(lH.toFixed(2)),
+    lambdaA: Number(lA.toFixed(2)),
+    totalXg: Number((lH + lA).toFixed(2)),
+    probs: {
+      home: matrix.pHome,
+      draw: matrix.pDraw,
+      away: matrix.pAway,
+      dc1X: p1X,
+      dcX2: pX2,
+      over05: matrix.pOver05,
+      over15: matrix.pOver15,
+      over25: matrix.pOver25,
+      btts: matrix.pBtts,
+    },
+    scoreGrid,
+  };
+}
+
 // Fast numerical inversion: finds exact (λ_H, λ_A) whose Dixon-Coles matrix matches vig-free market (P1, PX, P2)
 function solveMarketImpliedLambdas(mktP1, mktPX, mktP2, defaultTotal, rho) {
   let total = defaultTotal;
@@ -124,11 +202,11 @@ export function computeDixonColesModel({
   const base = LEAGUE_GOAL_BASELINES[leagueId] || { avgGoals: 1.2, homeAdv: 1.1, rho: -0.06 };
   const lgAvg = base.avgGoals;
 
-  // 1. Exact Market-Implied Dixon-Coles Baseline (zero bias against away favorites or low-scoring draw leagues)
-  const invSum = 1 / o1 + 1 / ox + 1 / o2;
-  const mktP1 = (1 / o1) / invSum;
-  const mktPX = (1 / ox) / invSum;
-  const mktP2 = (1 / o2) / invSum;
+  // 1. Exact Shin's De-Vigged Market-Implied Dixon-Coles Baseline (corrects favorite-longshot bias)
+  const shin = computeShinDeVig(o1, ox, o2);
+  const mktP1 = shin.p1;
+  const mktPX = shin.pX;
+  const mktP2 = shin.p2;
 
   const { mktLambdaH, mktLambdaA } = solveMarketImpliedLambdas(
     mktP1,
@@ -206,8 +284,17 @@ export function computeDixonColesModel({
   lambdaH = Number(Math.max(0.24, Math.min(3.6, lambdaH)).toFixed(2));
   lambdaA = Number(Math.max(0.22, Math.min(3.4, lambdaA)).toFixed(2));
 
-  // 3. Evaluate final 8x8 Dixon-Coles Score Matrix
+  // 3. Evaluate final 8x8 Dixon-Coles Score Matrix + 5x5 Visual Heatmap
   const matrix = evaluateMatrix(lambdaH, lambdaA, base.rho);
+  const scoreGrid = [];
+  for (let h = 0; h <= 4; h++) {
+    const row = [];
+    for (let a = 0; a <= 4; a++) {
+      const cell = matrix.scores.find((s) => s.h === h && s.a === a);
+      row.push({ h, a, score: `${h}-${a}`, pct: Number(((cell?.prob || 0) * 100).toFixed(1)) });
+    }
+    scoreGrid.push(row);
+  }
   matrix.scores.sort((x, y) => y.prob - x.prob);
   const topScores = matrix.scores.slice(0, 3).map((s) => ({
     score: s.score,
@@ -226,7 +313,9 @@ export function computeDixonColesModel({
     lambdaH,
     lambdaA,
     totalXg: Number(totalLambda.toFixed(2)),
+    shinZ: shin.shinZ,
     hasRealGoalRates,
+    scoreGrid,
     probs: {
       home: matrix.pHome,
       draw: matrix.pDraw,
@@ -271,6 +360,27 @@ export function computeQuarterKellyStake(modelProb, bookieOdd, minOddFloor = 1.1
   if (fullKelly <= 0) return 0;
   const quarterKellyPct = fullKelly * 0.25 * 100;
   return Number(Math.min(3.0, Math.max(0.25, quarterKellyPct)).toFixed(2));
+}
+
+/**
+ * Classifies Dixon-Coles EV % into actionable staking bands:
+ * - NEGATIVE (<0%): Skip or wait for 15'–25' live drift
+ * - THIN (0% to <3%): Thin edge (0% in Strict +5% mode)
+ * - MODEST (+3% to <5%): Standard 1.0%–1.5% modest cap
+ * - ACTIONABLE (≥+5%): Full Quarter-Kelly up to 3.0% cap
+ */
+export function classifyEvBand(evPct) {
+  const e = Number(evPct) || 0;
+  if (e >= 5.0) {
+    return { id: 'ACTIONABLE', label: '≥ +5% EV · Full Q-Kelly', maxCap: 3.0, tone: 'emerald' };
+  }
+  if (e >= 3.0) {
+    return { id: 'MODEST', label: '+3–5% EV · Modest (1–1.5%)', maxCap: 1.5, tone: 'sky' };
+  }
+  if (e > 0) {
+    return { id: 'THIN', label: '+0–3% EV · Thin Edge', maxCap: 1.5, tone: 'amber' };
+  }
+  return { id: 'NEGATIVE', label: '< 0% EV · Wait 15–25m Live', maxCap: 0, tone: 'rose' };
 }
 
 export function computeClvPct(tipOdd, closingOdd) {

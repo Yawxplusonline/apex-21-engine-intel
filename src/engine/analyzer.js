@@ -1155,6 +1155,34 @@ export function buildAnalyzedSystemMatch(raw) {
     };
   }
 
+  // 9. Universal High-xG 0–0 Halftime Pivot (λ_H + λ_A ≥ 2.60) & Live 15'–25' 0–0 Value Window
+  const liveClockNum = parseInt(String(raw.liveClock || '').replace(/[^0-9]/g, ''), 10);
+  const isScoreZeroZero = /0\s*[-:]\s*0/.test(String(raw.liveScore || ''));
+  const isLive15to25ZeroZero =
+    Boolean(raw.isLive) && isScoreZeroZero && Number.isFinite(liveClockNum) && liveClockNum >= 15 && liveClockNum <= 28;
+  const isGlobalHalftimeZeroZero =
+    Boolean(raw.isLive) && /ht|half/i.test(String(raw.liveClock || '')) && isScoreZeroZero;
+
+  let highXgHtPivot = null;
+  if (quant.totalXg >= 2.6) {
+    const halfModelHighXg = computeHalfSplitModel(quant.totalXg, false, false);
+    const p2hO05 = halfModelHighXg.prob2HOver05Pct / 100;
+    const target2hO05Ht = Number(Math.max(1.18, (1 / Math.max(0.05, p2hO05)) * 1.05).toFixed(2));
+    const targetLiveO15Ht = Number(
+      Math.max(1.4, (1 / Math.max(0.05, quant.probs.over15 * 0.72)) * 1.05).toFixed(2)
+    );
+    highXgHtPivot = {
+      qualified: true,
+      combinedXg: quant.totalXg,
+      prob2HOver05Pct: halfModelHighXg.prob2HOver05Pct,
+      fairOdd2HOver05: halfModelHighXg.fairOdd2HOver05,
+      target2hO05Ht,
+      targetLiveO15Ht,
+      isHalftimeZeroZero: isGlobalHalftimeZeroZero,
+      isLive15to25ZeroZero,
+    };
+  }
+
   const passCount = engines.filter((e) => e.vote === 'PASS').length;
   const neutralCount = engines.filter((e) => e.vote === 'NEUTRAL').length;
   const failCount = engines.filter((e) => e.vote === 'FAIL').length;
@@ -1224,6 +1252,8 @@ export function buildAnalyzedSystemMatch(raw) {
     streakInfo,
     secondHalfHighest,
     htFtDraw,
+    highXgHtPivot,
+    isLive15to25ZeroZero,
     isSlowStart,
     hasVerifiedIntervalStats,
     earlyGoalPctHome: earlyH,

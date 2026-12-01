@@ -5,6 +5,8 @@ import { SNIPER_CAT_BADGE_STYLE } from '../engine/sniper.js';
 export function BetNowSection({
   tips = [],
   bankrollNum = 1000,
+  evMode = 'STANDARD',
+  onEvModeChange,
   liveOddOverrides = {},
   onLiveOddChange,
   onInspect,
@@ -47,10 +49,10 @@ export function BetNowSection({
   async function handleCopySlip() {
     if (visibleGreen.length === 0) return;
     const lines = [
-      `APEX 21-ENGINE INTEL — BET NOW GREEN-LIGHT SLIP (${visibleGreen.length} PICKS · Bankroll ${bankrollNum}u)`,
+      `APEX 21-ENGINE INTEL — FOOTBALL.COM BET NOW SLIP (${visibleGreen.length} PICKS · Bankroll ${bankrollNum}u · ${evMode === 'STRICT_5PCT' ? 'Strict +5% EV' : 'Tiered EV'})`,
       ...visibleGreen.map(
         (t, idx) =>
-          `${idx + 1}. [${t.isToday ? 'TODAY' : 'TMRW'} ${t.match.time}] ${t.match.match} — ${t.marketLabel} @ ${t.effectiveOdd.toFixed(2)} | EV +${t.liveEv}% | Quarter-Kelly ${t.liveKelly}% (${t.stakeUnits}u) [${t.categoryLabel}]`
+          `${idx + 1}. [${t.isToday ? 'TODAY' : 'TMRW'} ${t.match.time}] ${t.match.match} — ${t.marketLabel} @ ${t.effectiveOdd.toFixed(2)} | EV +${t.liveEv}% | Quarter-Kelly ${t.liveKelly}% (${t.stakeUnits}u) | ${t.footballComPath || t.categoryLabel}`
       ),
       `Total Recommended Exposure: ${totalKellyPct}% (${totalStakeUnits}u) · Engine 10 Rule: Singles or max 2–3 leg slips.`,
     ];
@@ -86,16 +88,46 @@ export function BetNowSection({
           </div>
           <h2 className="mt-2 text-lg font-black text-white sm:text-xl flex items-center gap-2">
             <Zap className="h-5 w-5 text-emerald-400 shrink-0" />
-            Bet Now — Verified Green-Light Execution Deck
+            Bet Now — Football.com Green-Light Execution Deck
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Every game across all <span className="text-emerald-300 font-bold">5 Tip Engines</span> that has cleared its{' '}
-            <span className="text-white font-semibold">Target Green-Light Odd</span>, passed all team &amp; gate checks, and holds{' '}
-            <span className="text-emerald-300 font-semibold">+EV ≥ 1.5%</span> with exact <span className="text-teal-300 font-semibold">Quarter-Kelly</span> sizing appears here automatically.
+            Powered by <span className="text-sky-300 font-semibold">Shin-De-Vigged Dixon-Coles</span> across all{' '}
+            <span className="text-emerald-300 font-bold">5 Tip Engines</span>. Only games clearing their{' '}
+            <span className="text-white font-semibold">
+              {evMode === 'STRICT_5PCT' ? '+5% EV Target (Fair × 1.05)' : 'Tiered EV Target (+3–5% Modest / ≥+5% Full Q-Kelly)'}
+            </span>{' '}
+            appear here automatically.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
+          {onEvModeChange && (
+            <div className="inline-flex rounded-xl border border-sky-500/40 bg-slate-950/90 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => onEvModeChange('STANDARD')}
+                className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
+                  evMode !== 'STRICT_5PCT'
+                    ? 'bg-sky-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Tiered EV
+              </button>
+              <button
+                type="button"
+                onClick={() => onEvModeChange('STRICT_5PCT')}
+                className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
+                  evMode === 'STRICT_5PCT'
+                    ? 'bg-emerald-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Strict +5% EV (1.05×)
+              </button>
+            </div>
+          )}
+
           <div className="inline-flex rounded-xl border border-emerald-500/35 bg-slate-950/90 p-0.5 text-[11px]">
             {[
               { id: 'ALL', label: `All Ready (${allGreen.length})` },
@@ -219,8 +251,13 @@ export function BetNowSection({
                     </div>
                     <p className="num-tabular text-[10px] text-emerald-200/85">
                       Target ≥ @{item.targetOdd.toFixed(2)} · Model {(item.modelProb * 100).toFixed(1)}%
-                      {item.hasManualOverride ? ' · Live Bookie Price' : ' · Live Feed Price'}
+                      {item.hasManualOverride ? ' · Live Football.com Price' : ' · Live Feed Price'}
                     </p>
+                    {item.footballComPath && (
+                      <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
+                        {item.footballComPath}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -228,7 +265,9 @@ export function BetNowSection({
                 <div className="space-y-2.5">
                   <div className="num-tabular grid grid-cols-2 gap-2 text-center">
                     <div className="rounded-xl border border-emerald-500/35 bg-slate-900/90 py-1.5 px-2">
-                      <p className="text-[9px] font-bold uppercase text-slate-400">Expected Value</p>
+                      <p className="text-[9px] font-bold uppercase text-slate-400">
+                        {item.evBand?.label || 'Expected Value'}
+                      </p>
                       <p className="text-xs font-black text-emerald-300">EV +{item.liveEv}%</p>
                     </div>
                     <div className="rounded-xl border border-emerald-400/60 bg-emerald-500 py-1.5 px-2">
@@ -244,7 +283,7 @@ export function BetNowSection({
                   <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">
                     {onLiveOddChange ? (
                       <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                        <span>Bookie Odd:</span>
+                        <span>Football.com Odd:</span>
                         <input
                           type="number"
                           step="0.01"

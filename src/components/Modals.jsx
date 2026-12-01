@@ -84,7 +84,59 @@ export function AuditModal({ match, onClose }) {
               <p className="mt-1 text-sm font-black text-teal-300">
                 {match.kellyStakePct > 0 ? `${match.kellyStakePct}% Bankroll` : '0.0% (NO BET)'}
               </p>
-              <p className="text-[10px] text-slate-400">Capped at 3.0% · Floor ≥1.16</p>
+              <p className="text-[10px] text-slate-400">
+                Shin z: {match.quant.shinZ ?? 0}% · +5% Target ≥@{Number((Number(match.fairOdd) * 1.05).toFixed(2))}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* 5x5 Dixon-Coles Scoreline Probability Heatmap */}
+        {match.quant?.scoreGrid && (
+          <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-sky-300">
+                Dixon-Coles 5×5 Scoreline Probability Heatmap (Shin De-Vigged)
+              </span>
+              <span className="num-tabular text-[10px] font-bold text-slate-400">
+                Combined xG: {match.quant.totalXg} · O1.5: {(match.quant.probs.over15 * 100).toFixed(1)}% · O2.5:{' '}
+                {(match.quant.probs.over25 * 100).toFixed(1)}% · BTTS: {(match.quant.probs.btts * 100).toFixed(1)}%
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-center text-[10px] num-tabular border-collapse">
+                <thead>
+                  <tr className="text-slate-400">
+                    <th className="py-1 px-1.5 text-left">H \ A</th>
+                    {[0, 1, 2, 3, 4].map((a) => (
+                      <th key={a} className="py-1 px-1.5">Away {a}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {match.quant.scoreGrid.map((row, h) => (
+                    <tr key={h}>
+                      <td className="py-1 px-1.5 text-left font-bold text-slate-300">Home {h}</td>
+                      {row.map((cell) => (
+                        <td
+                          key={cell.score}
+                          className={`py-1 px-1.5 rounded border border-slate-950 font-bold ${
+                            cell.pct >= 11
+                              ? 'bg-emerald-500/35 text-emerald-100'
+                              : cell.pct >= 7
+                              ? 'bg-emerald-500/20 text-emerald-200'
+                              : cell.pct >= 4
+                              ? 'bg-sky-500/15 text-sky-200'
+                              : 'bg-slate-900/70 text-slate-500'
+                          }`}
+                        >
+                          {cell.score} ({cell.pct}%)
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

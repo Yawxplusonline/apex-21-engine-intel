@@ -1,10 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BellRing, CheckCircle2, Crosshair, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellRing, Calculator, CheckCircle2, Crosshair, Volume2, VolumeX } from 'lucide-react';
 import {
   buildUnifiedSniperTips,
   SNIPER_CAT_BADGE_STYLE as CAT_BADGE_STYLE,
   SNIPER_CATEGORIES as CATEGORIES,
 } from '../engine/sniper.js';
+import {
+  classifyEvBand,
+  computeCustomDixonColes,
+  computeExpectedValue,
+  computeQuarterKellyStake,
+} from '../engine/quant.js';
 
 function playGreenLightChime() {
   try {
@@ -37,6 +43,8 @@ export function GreenLightSniperPanel({
   precomputedTips,
   bankroll: controlledBankroll,
   onBankrollChange,
+  evMode = 'STANDARD',
+  onEvModeChange,
   liveOddOverrides: controlledOverrides,
   onLiveOddChange,
   onInspect,
@@ -46,6 +54,11 @@ export function GreenLightSniperPanel({
   const [category, setCategory] = useState('ALL');
   const [localBankroll, setLocalBankroll] = useState('1000');
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [showDcCalc, setShowDcCalc] = useState(false);
+  const [calcLambdaH, setCalcLambdaH] = useState('1.65');
+  const [calcLambdaA, setCalcLambdaA] = useState('1.05');
+  const [calcMarket, setCalcMarket] = useState('dc1X');
+  const [calcBookieOdd, setCalcBookieOdd] = useState('1.32');
   const [notifPermission, setNotifPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
@@ -62,6 +75,20 @@ export function GreenLightSniperPanel({
   };
 
   const bankrollNum = Math.max(10, Number(bankroll) || 1000);
+
+  const customDc = useMemo(() => {
+    const dc = computeCustomDixonColes(parseFloat(calcLambdaH), parseFloat(calcLambdaA));
+    const prob = dc.probs[calcMarket] || dc.probs.dc1X;
+    const odd = Math.max(1.01, parseFloat(calcBookieOdd) || 1.3);
+    const fairOdd = Number((1 / Math.max(0.02, prob)).toFixed(2));
+    const target5PctOdd = Number(Math.max(1.16, fairOdd * 1.05).toFixed(2));
+    const ev = computeExpectedValue(prob, odd);
+    const band = classifyEvBand(ev);
+    const rawQk = computeQuarterKellyStake(prob, odd, 1.16);
+    const cappedQk = ev >= 5 ? rawQk : ev >= 3 ? Math.min(1.5, rawQk) : 0;
+    const units = Number(((bankrollNum * cappedQk) / 100).toFixed(1));
+    return { dc, probPct: Number((prob * 100).toFixed(1)), fairOdd, target5PctOdd, ev, band, cappedQk, units };
+  }, [calcLambdaH, calcLambdaA, calcMarket, calcBookieOdd, bankrollNum]);
 
   // Use precomputed shared tips from App.jsx (100% synced with BetNowSection), or compute locally if standalone
   const allSniperTips = useMemo(() => {
@@ -204,6 +231,19 @@ export function GreenLightSniperPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
+          <button
+            type="button"
+            onClick={() => setShowDcCalc((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+              showDcCalc
+                ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-400/60'
+            }`}
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            {showDcCalc ? 'Hide Football.com EV Calc' : 'Football.com EV Calc'}
+          </button>
+
           {/* Bankroll Calculator Input */}
           <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-300">
             <span className="font-bold text-slate-400">Bankroll:</span>
@@ -254,6 +294,149 @@ export function GreenLightSniperPanel({
           )}
         </div>
       </div>
+
+      {/* Expandable Football.com Dixon-Coles Quick EV & 5x5 Heatmap Calculator */}
+      {showDcCalc && (
+        <div className="rounded-2xl border border-sky-500/40 bg-slate-950/90 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-black text-sky-300">
+                Football.com Dixon-Coles EV % &amp; +5% Target Calculator (Any Global League)
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Enter expected goals (λ_H, λ_A) &amp; Football.com decimal odd → instant Fair Odd, +5% Live Target (`Fair × 1.05`), Quarter-Kelly stake &amp; 5×5 Scoreline Heatmap.
+              </p>
+            </div>
+            <span className="num-tabular rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-black text-emerald-300">
+              Combined xG: {customDc.dc.totalXg} {customDc.dc.totalXg >= 2.6 ? '· 0–0 HT Goal Pivot Eligible ✓' : ''}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-[11px]">
+            <label className="flex flex-col gap-1 text-slate-400">
+              <span className="font-bold">Home xG (λ_H)</span>
+              <input
+                type="number"
+                step="0.05"
+                min="0.2"
+                max="4.5"
+                value={calcLambdaH}
+                onChange={(e) => setCalcLambdaH(e.target.value)}
+                className="num-tabular rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-bold text-white focus:border-sky-400 focus:outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-slate-400">
+              <span className="font-bold">Away xG (λ_A)</span>
+              <input
+                type="number"
+                step="0.05"
+                min="0.2"
+                max="4.5"
+                value={calcLambdaA}
+                onChange={(e) => setCalcLambdaA(e.target.value)}
+                className="num-tabular rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-bold text-white focus:border-sky-400 focus:outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-slate-400">
+              <span className="font-bold">Football.com Market</span>
+              <select
+                value={calcMarket}
+                onChange={(e) => setCalcMarket(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-bold text-white focus:border-sky-400 focus:outline-none"
+              >
+                <option value="dc1X">Double Chance (1X)</option>
+                <option value="dcX2">Double Chance (X2)</option>
+                <option value="home">Home Win (1)</option>
+                <option value="draw">Draw (X)</option>
+                <option value="away">Away Win (2)</option>
+                <option value="over15">Over 1.5 Goals</option>
+                <option value="over25">Over 2.5 Goals</option>
+                <option value="btts">BTTS (Yes)</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-slate-400">
+              <span className="font-bold">Football.com Odd</span>
+              <input
+                type="number"
+                step="0.01"
+                min="1.01"
+                value={calcBookieOdd}
+                onChange={(e) => setCalcBookieOdd(e.target.value)}
+                className="num-tabular rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-bold text-white focus:border-sky-400 focus:outline-none"
+              />
+            </label>
+          </div>
+
+          <div className="num-tabular grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/85 p-2.5">
+              <p className="text-[10px] font-bold uppercase text-slate-400">Dixon-Coles Prob / Fair</p>
+              <p className="mt-0.5 font-black text-white">
+                {customDc.probPct}% · @{customDc.fairOdd.toFixed(2)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-sky-500/35 bg-sky-500/10 p-2.5">
+              <p className="text-[10px] font-bold uppercase text-sky-300">+5% EV Target (1.05×)</p>
+              <p className="mt-0.5 font-black text-sky-200">≥ @{customDc.target5PctOdd.toFixed(2)}</p>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-900/85 p-2.5">
+              <p className="text-[10px] font-bold uppercase text-slate-400">EV % &amp; Band</p>
+              <p
+                className={`mt-0.5 font-black ${
+                  customDc.ev >= 5 ? 'text-emerald-300' : customDc.ev >= 3 ? 'text-sky-300' : 'text-rose-300'
+                }`}
+              >
+                {customDc.ev >= 0 ? '+' : ''}
+                {customDc.ev}% · {customDc.band.label}
+              </p>
+            </div>
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 p-2.5">
+              <p className="text-[10px] font-bold uppercase text-emerald-300">Quarter-Kelly Stake</p>
+              <p className="mt-0.5 font-black text-emerald-200">
+                {customDc.cappedQk > 0
+                  ? `${customDc.cappedQk}% (${customDc.units}u)`
+                  : `0% · Wait 15'–25' ≥@${customDc.target5PctOdd.toFixed(2)}`}
+              </p>
+            </div>
+          </div>
+
+          {/* Mini 5x5 Scoreline Heatmap */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-center text-[10px] num-tabular border-collapse">
+              <thead>
+                <tr className="text-slate-400">
+                  <th className="py-1 px-1.5 text-left">H \ A</th>
+                  {[0, 1, 2, 3, 4].map((a) => (
+                    <th key={a} className="py-1 px-1.5">Away {a}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {customDc.dc.scoreGrid.map((row, h) => (
+                  <tr key={h}>
+                    <td className="py-1 px-1.5 text-left font-bold text-slate-300">Home {h}</td>
+                    {row.map((cell) => (
+                      <td
+                        key={cell.score}
+                        className={`py-1 px-1.5 rounded border border-slate-900 font-bold ${
+                          cell.pct >= 11
+                            ? 'bg-emerald-500/35 text-emerald-100'
+                            : cell.pct >= 7
+                            ? 'bg-emerald-500/20 text-emerald-200'
+                            : cell.pct >= 4
+                            ? 'bg-sky-500/15 text-sky-200'
+                            : 'bg-slate-900/70 text-slate-500'
+                        }`}
+                      >
+                        {cell.score} ({cell.pct}%)
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Scope + System Category Filters */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -423,10 +606,10 @@ export function GreenLightSniperPanel({
                   </div>
                 </div>
 
-                {/* Instant Betwinner / Football.com Live Odd Checker */}
+                {/* Instant Football.com Live Odd Checker */}
                 <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
                   <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                    <span>Live Bookie Odd:</span>
+                    <span>Football.com Odd:</span>
                     <input
                       type="number"
                       step="0.01"
