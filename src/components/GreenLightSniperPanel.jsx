@@ -43,6 +43,23 @@ export function GreenLightSniperPanel({
   const [liveOddOverrides, setLiveOddOverrides] = useState({});
   const alertedIdsRef = useRef(new Set());
 
+  const activeTodayCount = useMemo(
+    () =>
+      todayMatches.filter(
+        (m) =>
+          getMatchPhase(m, nowMs).phase !== 'FINISHED' &&
+          m.tipSupport &&
+          m.tipSupport.teamFails.length === 0
+      ).length,
+    [todayMatches, nowMs]
+  );
+
+  const tomorrowCount = useMemo(
+    () =>
+      tomorrowMatches.filter((m) => m.tipSupport && m.tipSupport.teamFails.length === 0).length,
+    [tomorrowMatches]
+  );
+
   // Automatically arm every active match where Team Fails === 0 (team supported on football merit)
   const watchedMatches = useMemo(() => {
     const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
@@ -83,7 +100,12 @@ export function GreenLightSniperPanel({
           hasManualOverride: Number.isFinite(overrideVal) && overrideVal > 1.005,
         };
       })
-      .sort((a, b) => Number(b.isGreenLight) - Number(a.isGreenLight) || a.gap - b.gap);
+      .sort(
+        (a, b) =>
+          Number(b.isGreenLight) - Number(a.isGreenLight) ||
+          Number(b.isToday) - Number(a.isToday) ||
+          a.gap - b.gap
+      );
   }, [todayMatches, tomorrowMatches, nowMs, scope, liveOddOverrides]);
 
   const greenLightItems = useMemo(
@@ -176,7 +198,11 @@ export function GreenLightSniperPanel({
                   scope === k ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {k === 'ALL' ? 'All Armed' : k === 'TODAY' ? 'Today' : 'Tomorrow'}
+                {k === 'ALL'
+                  ? `All Armed (${activeTodayCount + tomorrowCount})`
+                  : k === 'TODAY'
+                  ? `Today (${activeTodayCount})`
+                  : `Tomorrow (${tomorrowCount})`}
               </button>
             ))}
           </div>
