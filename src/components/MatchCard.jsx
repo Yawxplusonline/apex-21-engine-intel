@@ -117,6 +117,11 @@ export function MatchCard({
             <span className="rounded-lg bg-purple-500/15 border border-purple-500/30 px-2 py-0.5 text-[10px] font-extrabold text-purple-300">
               {match.federation.code}
             </span>
+            {match.streakInfo && match.streakInfo.length > 0 && (
+              <span className="rounded-lg bg-teal-500/15 border border-teal-500/35 px-2 py-0.5 text-[10px] font-extrabold text-teal-300">
+                STREAK: {match.streakInfo[0].record}
+              </span>
+            )}
             {isLive && (
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/20 border border-rose-500/45 px-2 py-0.5 text-[10px] font-black text-rose-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-ping" />

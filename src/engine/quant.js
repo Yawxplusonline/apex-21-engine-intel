@@ -47,6 +47,7 @@ function evaluateMatrix(lambdaH, lambdaA, rho) {
   let pHome = 0;
   let pDraw = 0;
   let pAway = 0;
+  let pOver05 = 0;
   let pOver15 = 0;
   let pOver25 = 0;
   let pBtts = 0;
@@ -68,12 +69,13 @@ function evaluateMatrix(lambdaH, lambdaA, rho) {
     if (s.h > s.a) pHome += np;
     else if (s.h === s.a) pDraw += np;
     else pAway += np;
+    if (s.h + s.a >= 1) pOver05 += np;
     if (s.h + s.a >= 2) pOver15 += np;
     if (s.h + s.a >= 3) pOver25 += np;
     if (s.h >= 1 && s.a >= 1) pBtts += np;
   }
 
-  return { pHome, pDraw, pAway, pOver15, pOver25, pBtts, scores };
+  return { pHome, pDraw, pAway, pOver05, pOver15, pOver25, pBtts, scores };
 }
 
 // Fast numerical inversion: finds exact (λ_H, λ_A) whose Dixon-Coles matrix matches vig-free market (P1, PX, P2)
@@ -231,6 +233,7 @@ export function computeDixonColesModel({
       away: matrix.pAway,
       dc1X: p1X,
       dcX2: pX2,
+      over05: matrix.pOver05,
       over15: matrix.pOver15,
       over25: matrix.pOver25,
       btts: matrix.pBtts,
@@ -243,6 +246,7 @@ export function computeDixonColesModel({
       away: Number((1 / Math.max(0.01, matrix.pAway)).toFixed(2)),
       dc1X: Number((1 / Math.max(0.01, p1X)).toFixed(2)),
       dcX2: Number((1 / Math.max(0.01, pX2)).toFixed(2)),
+      over05: Number((1 / Math.max(0.01, matrix.pOver05)).toFixed(2)),
       over15: Number((1 / Math.max(0.01, matrix.pOver15)).toFixed(2)),
     },
     topScores,

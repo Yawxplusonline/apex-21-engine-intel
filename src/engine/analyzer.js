@@ -1,7 +1,10 @@
 import {
   ALLOWED_SYSTEM_LEAGUE_IDS,
+  ELITE_STREAK_CLUBS,
   FEDERATION_PROFILES,
   LEAGUES,
+  OVER_05_STEPDOWN_CLUBS,
+  OVER_15_STEPDOWN_CLUBS,
   SLOW_START_LEAGUE_IDS,
   TEAM_ALIASES,
   TEAM_ONLY_TARGETS,
@@ -662,6 +665,81 @@ export function buildAnalyzedSystemMatch(raw) {
     matchFails: matchFails.map((f) => ({ id: f.id, name: f.name, target: f.target, reason: f.reason })),
   };
 
+  // 5. Goal-Safety Step-Down Engine (Over 2.5 -> Over 1.5 Goals, Over 1.5 -> Over 0.5 Goals) + Elite Streak Detection
+  const matchTeamsText = `${homeTeam} ${awayTeam}`;
+  const o15ClubsMatched = OVER_15_STEPDOWN_CLUBS.filter(
+    (c) => c.pattern.test(homeTeam) || c.pattern.test(awayTeam)
+  );
+  const o05ClubsMatched = OVER_05_STEPDOWN_CLUBS.filter(
+    (c) => c.pattern.test(homeTeam) || c.pattern.test(awayTeam)
+  );
+  const streakClubsMatched = ELITE_STREAK_CLUBS.filter(
+    (c) => c.pattern.test(homeTeam) || c.pattern.test(awayTeam)
+  );
+
+  // Quick Filter 1: Combined xG + xGA >= 2.80
+  const combinedXg = quant.totalXg;
+  const passedXgGate = combinedXg >= 2.8;
+
+  // Quick Filter 2: Low-Block Visitor Shield (detects bottom-3 / ultra-defensive visitor likely to park the bus)
+  const lowBlockVisitorRisk =
+    (Number.isFinite(Number(raw.gaPerGameA)) && Number(raw.gaPerGameA) < 0.85 && quant.lambdaA < 0.85) ||
+    (ppgA < 0.9 && quant.lambdaA < 0.72);
+
+  const probOver15Pct = Number((quant.probs.over15 * 100).toFixed(1));
+  const probOver05Pct = Number((quant.probs.over05 * 100).toFixed(1));
+  const estOddOver15 = safeOdd(raw.o15, Number(Math.max(1.08, quant.fairOdds.over15 * 0.95).toFixed(2)));
+  const estOddOver05 = Number(Math.max(1.02, quant.fairOdds.over05 * 0.97).toFixed(2));
+  const evOver15Pct = computeExpectedValue(quant.probs.over15, estOddOver15);
+
+  const isOver15Tier = o15ClubsMatched.length > 0;
+  const isOver05Tier = o05ClubsMatched.length > 0;
+  const hasGoalStepDown = isOver15Tier || isOver05Tier;
+
+  // Smart Odds-Math Execution Guidance (prevents bleeding bankroll on 1.02–1.05 pre-match Over 0.5)
+  let stepDownExecution = '';
+  if (isOver15Tier) {
+    if (estOddOver15 >= 1.16 && passedXgGate && !lowBlockVisitorRisk) {
+      stepDownExecution = `PRE-MATCH READY: Back Over 1.5 Goals @ ${estOddOver15.toFixed(2)} (Combined xG ${combinedXg} ≥ 2.80 · Model ${probOver15Pct}%).`;
+    } else if (lowBlockVisitorRisk) {
+      stepDownExecution = `LOW-BLOCK CAUTION: Visitor may park the bus — wait for live Over 1.5 @ ≥ 1.30 around 15'–20'.`;
+    } else {
+      stepDownExecution = `LIVE ENTRY TARGET: Pre-match Over 1.5 (@${estOddOver15.toFixed(2)}) is tight — enter live at 15'–20' (0-0) @ ≥ 1.28.`;
+    }
+  } else if (isOver05Tier) {
+    stepDownExecution = `LIVE IN-PLAY TRIGGER: Pre-match Over 0.5 (~@${estOddOver05.toFixed(2)}) is too short — wait for 20'–30' (0-0) @ ≥ 1.18 or 1H Over 0.5 @ ≥ 1.25.`;
+  }
+
+  const goalStepDown = hasGoalStepDown
+    ? {
+        qualified: true,
+        tiers: [
+          ...(isOver15Tier ? ['OVER_15'] : []),
+          ...(isOver05Tier ? ['OVER_05'] : []),
+        ],
+        primaryMarket: isOver15Tier ? 'Over 1.5 Goals' : 'Over 0.5 Goals',
+        convertedFrom: isOver15Tier ? 'Ex-Over 2.5 (90–100%)' : 'Ex-Over 1.5 (100%)',
+        matchedClubs: [
+          ...o15ClubsMatched.map((c) => ({ ...c, tier: 'OVER_15' })),
+          ...o05ClubsMatched
+            .filter((c) => !o15ClubsMatched.some((x) => x.name === c.name))
+            .map((c) => ({ ...c, tier: 'OVER_05' })),
+        ],
+        combinedXg,
+        passedXgGate,
+        lowBlockVisitorRisk,
+        probOver15Pct,
+        probOver05Pct,
+        estOddOver15,
+        estOddOver05,
+        evOver15Pct,
+        executionAdvice: stepDownExecution,
+        matchTeamsText,
+      }
+    : null;
+
+  const streakInfo = streakClubsMatched.length > 0 ? streakClubsMatched : null;
+
   const passCount = engines.filter((e) => e.vote === 'PASS').length;
   const neutralCount = engines.filter((e) => e.vote === 'NEUTRAL').length;
   const failCount = engines.filter((e) => e.vote === 'FAIL').length;
@@ -725,6 +803,8 @@ export function buildAnalyzedSystemMatch(raw) {
     federation,
     engines,
     tipSupport,
+    goalStepDown,
+    streakInfo,
     isSlowStart,
     hasVerifiedIntervalStats,
     earlyGoalPctHome: earlyH,

@@ -33,6 +33,7 @@ import {
 import { MatchCard } from './components/MatchCard.jsx';
 import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
 import { FiveMinuteIntervalSection } from './components/FiveMinuteIntervalSection.jsx';
+import { GoalStepDownSection } from './components/GoalStepDownSection.jsx';
 import { GlobalLosingOddsSection } from './components/GlobalLosingOddsSection.jsx';
 import { HistoryLedgerSection } from './components/HistoryLedgerSection.jsx';
 import { AuditModal, ScannerModal } from './components/Modals.jsx';
@@ -44,6 +45,7 @@ const NAV_LINKS = [
   { href: '#today-section', label: 'Today Live' },
   { href: '#tomorrows-games-section', label: 'Tomorrow' },
   { href: '#five-minute-interval-section', label: '5-Min Interval' },
+  { href: '#goal-stepdown-section', label: 'Goal Step-Down' },
   { href: '#footballcom-global-losing-odds', label: 'Trap Radar' },
   { href: '#ledger-section', label: 'Win/Loss Ledger' },
 ];
@@ -986,6 +988,14 @@ export default function App() {
 
         {/* 5-Minute Draw & Under 0.5 Goals Terminal */}
         <FiveMinuteIntervalSection
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          nowMs={nowMs}
+          onInspect={setAuditMatch}
+        />
+
+        {/* Goal-Safety Step-Down Terminal (O2.5 -> O1.5 & O1.5 -> O0.5) */}
+        <GoalStepDownSection
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}

@@ -29,6 +29,12 @@ const VERIFIED_TARGET_PATTERNS = [
   'juventus', 'atalanta', 'sporting cp', 'benfica', 'porto',
   'psv eindhoven', 'feyenoord', 'borussia dortmund', 'rb leipzig', 'napoli',
   'as roma', 'ac milan', 'aston villa', 'newcastle united', 'chelsea', 'tottenham',
+  // Elite Streak Clubs & Goal-Safety Step-Down Clubs
+  'lazio', 'galatasaray', 'al-hilal', 'al hilal', 'panathinaikos',
+  'vaduz', 'liefering', 'augsburg', 'al sadd', 'maccabi haifa', 'petah tikva',
+  'viking', 'kongsvinger', 'hoffenheim', 'fiorentina', 'sassuolo', 'torino',
+  'brentford', 'brighton', 'hearts', 'heart of midlothian', 'strasbourg', 'le mans',
+  // African, South American & Asian Verified Clubs
   'al ahly', 'mamelodi sundowns', 'esperance tunis', 'rs berkane', 'pyramids',
   'orlando pirates', 'far rabat', 'raja casablanca', 'wydad', 'usm alger',
   'cr belouizdad', 'mc alger', 'river plate', 'boca juniors', 'racing club',

@@ -1,7 +1,7 @@
 export const STORAGE_KEYS = {
-  HISTORY: 'apex_21engine_history_v26',
-  ACTIVE_SLATE: 'apex_21engine_active_slate_v26',
-  TOMORROW_SLATE: 'apex_21engine_tomorrow_slate_v12',
+  HISTORY: 'apex_21engine_history_v27',
+  ACTIVE_SLATE: 'apex_21engine_active_slate_v27',
+  TOMORROW_SLATE: 'apex_21engine_tomorrow_slate_v13',
 };
 
 export const LEAGUES = [
@@ -47,10 +47,57 @@ export const TEAM_ONLY_TARGETS = [
   'Atlético Madrid', 'Juventus', 'Atalanta', 'Sporting CP', 'Benfica', 'Porto',
   'PSV Eindhoven', 'Feyenoord', 'Borussia Dortmund', 'RB Leipzig', 'Napoli',
   'AS Roma', 'AC Milan', 'Aston Villa', 'Newcastle United', 'Chelsea', 'Tottenham',
+  'Lazio', 'Galatasaray', 'Al-Hilal', 'Panathinaikos',
   'Al Ahly', 'Mamelodi Sundowns', 'Esperance Tunis', 'RS Berkane', 'Pyramids FC',
   'Orlando Pirates', 'FAR Rabat', 'Raja Casablanca', 'Wydad AC', 'USM Alger',
   'CR Belouizdad', 'MC Alger', 'River Plate', 'Boca Juniors', 'Racing Club',
   'Estudiantes LP', 'Velez Sarsfield', 'Persepolis', 'Esteghlal', 'Sepahan', 'Tractor',
+];
+
+// 2026/27 Elite High-Win-Rate Streak Clubs (75%–93% Win Rate · Protected via 1X/X2 against 1-1 draw traps)
+export const ELITE_STREAK_CLUBS = [
+  { name: 'Barcelona', pattern: /barcelona/i, league: 'La Liga', record: '13W–0D–1L (92.9%)', note: 'Watch odds floor & midweek UCL draw trap' },
+  { name: 'Al-Hilal', pattern: /al[- ]?hilal/i, league: 'Saudi Pro League', record: '11/12 Wins (92%)', note: 'Overwhelming domestic squad depth' },
+  { name: 'Panathinaikos', pattern: /panathinaikos/i, league: 'Super League 1', record: '11/12 Wins (92%)', note: 'Dominant domestic run' },
+  { name: 'Lazio', pattern: /lazio/i, league: 'Serie A', record: '11W–2D–0L (84.6% Unbeaten)', note: 'Still unbeaten overall in league play' },
+  { name: 'Galatasaray', pattern: /galatasaray/i, league: 'Turkish Süper Lig', record: '10W–2D–0L (83% Unbeaten)', note: 'Unbeaten domestic fortress' },
+  { name: 'Atlético Madrid', pattern: /atl[eé]tico madrid/i, league: 'La Liga', record: '11W–1D–2L (78.6%)', note: 'Strong defensive consistency' },
+  { name: 'Real Madrid', pattern: /real madrid/i, league: 'La Liga', record: '11W–0D–3L (78.6%)', note: '10-game winning run' },
+  { name: 'Inter Milan', pattern: /inter( milan|nazionale)?\b/i, league: 'Serie A', record: '10W–2D–1L (76.9%)', note: '100% home win record' },
+  { name: 'Arsenal', pattern: /arsenal/i, league: 'Premier League', record: '9W–2D–1L (75.0%)', note: '100% home win record' },
+  { name: 'Paris Saint-Germain', pattern: /paris saint[- ]germain|\bpsg\b/i, league: 'Ligue 1', record: '9W–2D–1L (75.0%)', note: 'Strong Ligue 1 dominance' },
+];
+
+// Step-Down Goal Tier 1: Converted from 90–100% Over 2.5 Goals Clubs -> Over 1.5 Goals
+export const OVER_15_STEPDOWN_CLUBS = [
+  { name: 'FC Vaduz', pattern: /vaduz/i, league: 'Switzerland', sourceRate: '100% O2.5 (15/15)', targetMarket: 'Over 1.5 Goals', trend: 'Leads global rankings for 3+ goal matches' },
+  { name: 'FC Liefering', pattern: /liefering/i, league: 'Austria 2. Liga', sourceRate: '100% O2.5', targetMarket: 'Over 1.5 Goals', trend: 'Wide-open attacking youth system' },
+  { name: 'Bayer Leverkusen', pattern: /leverkusen/i, league: 'Bundesliga', sourceRate: '90.9% O2.5 (10/11)', targetMarket: 'Over 1.5 Goals', trend: 'High-tempo pressing & high line' },
+  { name: 'FC Augsburg', pattern: /augsburg/i, league: 'Bundesliga', sourceRate: '90.9% O2.5 (10/11)', targetMarket: 'Over 1.5 Goals', trend: 'Consistent high-scoring Bundesliga games' },
+  { name: 'Al Sadd', pattern: /al[- ]?sadd/i, league: 'Qatar Stars League', sourceRate: '90.9% O2.5 (10/11)', targetMarket: 'Over 1.5 Goals', trend: 'League averages 73%+ Over 2.5' },
+  { name: 'Maccabi Haifa', pattern: /maccabi haifa/i, league: 'Israel Premier League', sourceRate: '90.9% O2.5 (10/11)', targetMarket: 'Over 1.5 Goals', trend: 'Regularly clears 3+ total goals' },
+  { name: 'Maccabi Petah Tikva', pattern: /petah tikva/i, league: 'Israel Premier League', sourceRate: '90.9% O2.5 (10/11)', targetMarket: 'Over 1.5 Goals', trend: 'Regularly clears 3+ total goals' },
+  { name: 'Barcelona', pattern: /barcelona/i, league: 'La Liga', sourceRate: '86–93% O2.5', targetMarket: 'Over 1.5 Goals', trend: '4.0 GF/g (56 scored, 16 conceded in 14)' },
+  { name: 'Viking FK', pattern: /viking\b/i, league: 'Norway Eliteserien', sourceRate: '100% Home O2.5', targetMarket: 'Over 1.5 Goals', trend: 'Hits 3+ goals in every home game' },
+  { name: 'Kongsvinger', pattern: /kongsvinger/i, league: 'Norway 1. Divisjon', sourceRate: '100% Home O2.5', targetMarket: 'Over 1.5 Goals', trend: 'Hits 3+ goals in every home game' },
+];
+
+// Step-Down Goal Tier 2: Converted from 100% Over 1.5 Goals Clubs -> Over 0.5 Goals (Live 20'–30' 0-0 Trigger or 1H O0.5)
+export const OVER_05_STEPDOWN_CLUBS = [
+  { name: 'Barcelona', pattern: /barcelona/i, league: 'La Liga', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'Bayer Leverkusen', pattern: /leverkusen/i, league: 'Bundesliga', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'RB Leipzig', pattern: /leipzig/i, league: 'Bundesliga', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'TSG Hoffenheim', pattern: /hoffenheim/i, league: 'Bundesliga', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'FC Augsburg', pattern: /augsburg/i, league: 'Bundesliga', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'AC Milan', pattern: /\bac milan\b|\bmilan\b/i, league: 'Serie A', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'Fiorentina', pattern: /fiorentina/i, league: 'Serie A', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'Sassuolo', pattern: /sassuolo/i, league: 'Serie A', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'Torino', pattern: /torino/i, league: 'Serie A', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'Brentford', pattern: /brentford/i, league: 'Premier League', sourceRate: '100% O1.5 (12/12)', targetMarket: 'Over 0.5 Goals' },
+  { name: 'Brighton', pattern: /brighton/i, league: 'Premier League', sourceRate: '100% O1.5 (26 GF/12)', targetMarket: 'Over 0.5 Goals' },
+  { name: 'Hearts', pattern: /\bhearts\b|heart of midlothian/i, league: 'Scottish Premiership', sourceRate: '100% O1.5 (14/14)', targetMarket: 'Over 0.5 Goals' },
+  { name: 'RC Strasbourg', pattern: /strasbourg/i, league: 'Ligue 1', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+  { name: 'Le Mans', pattern: /le mans/i, league: 'Ligue 2', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
 ];
 
 export const FEATURED_TARGET_TEAMS = [
