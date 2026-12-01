@@ -46,18 +46,31 @@ export function GreenLightSniperPanel({
   todayMatches,
   tomorrowMatches,
   nowMs,
+  bankroll: controlledBankroll,
+  onBankrollChange,
+  liveOddOverrides: controlledOverrides,
+  onLiveOddChange,
   onInspect,
   onNotifyToast,
 }) {
   const [scope, setScope] = useState('ALL');
   const [category, setCategory] = useState('ALL');
-  const [bankroll, setBankroll] = useState('1000');
+  const [localBankroll, setLocalBankroll] = useState('1000');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [notifPermission, setNotifPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
-  const [liveOddOverrides, setLiveOddOverrides] = useState({});
+  const [localOverrides, setLocalOverrides] = useState({});
   const alertedIdsRef = useRef(new Set());
+  const initializedRef = useRef(false);
+
+  const bankroll = controlledBankroll !== undefined ? controlledBankroll : localBankroll;
+  const setBankrollValue = onBankrollChange || setLocalBankroll;
+  const liveOddOverrides = controlledOverrides !== undefined ? controlledOverrides : localOverrides;
+  const setLiveOddValue = (key, val) => {
+    if (onLiveOddChange) onLiveOddChange(key, val);
+    else setLocalOverrides((prev) => ({ ...prev, [key]: val }));
+  };
 
   const bankrollNum = Math.max(10, Number(bankroll) || 1000);
 
@@ -126,7 +139,7 @@ export function GreenLightSniperPanel({
         });
       }
 
-      // 4. 2nd-Half Highest Scoring Tip (2H > 1H — 11 Anchor Clubs)
+      // 4. 2nd-Half Highest Scoring Tip (2H > 1H — 11 Anchor Clubs) + Auto-Armed 0–0 HT Pivot
       if (m.secondHalfHighest?.qualified) {
         const sh = m.secondHalfHighest;
         items.push({
@@ -138,10 +151,34 @@ export function GreenLightSniperPanel({
           marketLabel: 'Highest Half: 2nd Half (2H > 1H)',
           modelProb: sh.prob2HHigherPct / 100,
           baseOdd: Number(sh.estOdd2HHigher || sh.fairOdd2HHigher),
-          targetOdd: Number(sh.targetOdd2HHigher || 1.85),
+          targetOdd: Number(sh.targetOdd2HHigher || 1.91),
           minOddFloor: 1.16,
           teamFailsCount: sh.gate2FirstHalfCeiling ? 0 : 1,
           blockedByTeam: false,
+          sniperNote: sh.executionTip,
+        });
+
+        // Auto-armed 0-0 HT Pivot Trigger (monitors live HT 0-0 every 30s OR live Betwinner odd input)
+        items.push({
+          key: `2h_ht::${m.id}`,
+          category: 'SECOND_HALF',
+          categoryLabel: sh.isHalftimeZeroZero ? '⚡ LIVE 0-0 HT' : '0–0 HT Pivot',
+          match: m,
+          isToday,
+          marketLabel: sh.isHalftimeZeroZero
+            ? '⚡ 0–0 HT LIVE PIVOT: 2H O0.5 / 2H Highest'
+            : '0–0 HT Pivot (2H O0.5 / 2H Highest)',
+          modelProb: sh.prob2HOver05Pct / 100,
+          baseOdd: Number(Math.max(1.12, (sh.fairOdd2HOver05 || 1.2) * 0.99).toFixed(2)),
+          targetOdd: Number(sh.targetOddHtPivot || 1.25),
+          minOddFloor: 1.16,
+          teamFailsCount: 0,
+          blockedByTeam: false,
+          isHtPivot: true,
+          isHalftimeZeroZero: Boolean(sh.isHalftimeZeroZero),
+          sniperNote: sh.isHalftimeZeroZero
+            ? `0–0 HT DETECTED! Enter live 2H O0.5 or 2H Highest @ ≥ ${Number(sh.targetOddHtPivot || 1.25).toFixed(2)} for auto Quarter-Kelly sizing.`
+            : `Monitors every 30s for 0–0 Halftime · 2H O0.5 model ${sh.prob2HOver05Pct}% (Target ≥ @${Number(sh.targetOddHtPivot || 1.25).toFixed(2)}).`,
         });
       }
     };
@@ -151,15 +188,19 @@ export function GreenLightSniperPanel({
 
     return items.map((item) => {
       const overrideVal = parseFloat(liveOddOverrides[item.key]);
-      const effectiveOdd =
-        Number.isFinite(overrideVal) && overrideVal > 1.005 ? overrideVal : item.baseOdd;
+      const hasManualOverride = Number.isFinite(overrideVal) && overrideVal > 1.005;
+      const effectiveOdd = hasManualOverride ? overrideVal : item.baseOdd;
       const liveEv = computeExpectedValue(item.modelProb, effectiveOdd);
       const liveKelly = item.blockedByTeam
         ? 0
         : computeQuarterKellyStake(item.modelProb, effectiveOdd, item.minOddFloor);
       const stakeUnits = Number(((bankrollNum * liveKelly) / 100).toFixed(1));
       const isGreenLight =
-        !item.blockedByTeam && effectiveOdd >= item.targetOdd && liveEv >= 1.5 && liveKelly > 0;
+        !item.blockedByTeam &&
+        effectiveOdd >= item.targetOdd &&
+        liveEv >= 1.5 &&
+        liveKelly > 0 &&
+        (!item.isHtPivot || item.isHalftimeZeroZero || hasManualOverride);
       const gap = Number(Math.max(0, item.targetOdd - effectiveOdd).toFixed(2));
       const progressPct = Math.min(
         100,
@@ -175,7 +216,7 @@ export function GreenLightSniperPanel({
         isGreenLight,
         gap,
         progressPct,
-        hasManualOverride: Number.isFinite(overrideVal) && overrideVal > 1.005,
+        hasManualOverride,
       };
     });
   }, [todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum]);
@@ -214,33 +255,47 @@ export function GreenLightSniperPanel({
     [watchedMatches]
   );
 
+  const allGreenLightItems = useMemo(
+    () => allSniperTips.filter((w) => w.isGreenLight),
+    [allSniperTips]
+  );
+
   useEffect(() => {
-    for (const item of greenLightItems) {
+    // Seed initial pre-match green-light keys on first load so page refresh doesn't chime,
+    // while ANY live 30s SSE transition OR ANY live bookie odd input immediately chimes & alerts!
+    if (!initializedRef.current && allSniperTips.length > 0) {
+      allGreenLightItems.forEach((item) => {
+        if (!item.hasManualOverride) {
+          alertedIdsRef.current.add(`${item.key}@${item.effectiveOdd.toFixed(2)}`);
+        }
+      });
+      initializedRef.current = true;
+    }
+
+    for (const item of allGreenLightItems) {
       const alertKey = `${item.key}@${item.effectiveOdd.toFixed(2)}`;
       if (alertedIdsRef.current.has(alertKey)) continue;
       alertedIdsRef.current.add(alertKey);
 
-      if (item.hasManualOverride) {
-        if (soundEnabled) playGreenLightChime();
-        onNotifyToast?.(
-          `GREEN LIGHT TO STAKE: ${item.match.match} (${item.marketLabel} @ ${item.effectiveOdd.toFixed(2)} · EV +${item.liveEv}% · Kelly ${item.liveKelly}% / ${item.stakeUnits}u)`
-        );
-        if (
-          typeof window !== 'undefined' &&
-          'Notification' in window &&
-          Notification.permission === 'granted'
-        ) {
-          try {
-            new Notification(`GREEN LIGHT: ${item.match.match}`, {
-              body: `${item.marketLabel} @ ${item.effectiveOdd.toFixed(2)} | EV +${item.liveEv}% | Quarter-Kelly ${item.liveKelly}% (${item.stakeUnits}u)`,
-            });
-          } catch {
-            // ignore notification errors
-          }
+      if (soundEnabled) playGreenLightChime();
+      onNotifyToast?.(
+        `GREEN LIGHT TO STAKE: ${item.match.match} (${item.marketLabel} @ ${item.effectiveOdd.toFixed(2)} · EV +${item.liveEv}% · Kelly ${item.liveKelly}% / ${item.stakeUnits}u)`
+      );
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification(`GREEN LIGHT: ${item.match.match}`, {
+            body: `${item.marketLabel} @ ${item.effectiveOdd.toFixed(2)} | EV +${item.liveEv}% | Quarter-Kelly ${item.liveKelly}% (${item.stakeUnits}u)`,
+          });
+        } catch {
+          // ignore notification errors
         }
       }
     }
-  }, [greenLightItems, soundEnabled, onNotifyToast]);
+  }, [allGreenLightItems, allSniperTips.length, soundEnabled, onNotifyToast]);
 
   async function requestDesktopNotifications() {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
@@ -295,7 +350,7 @@ export function GreenLightSniperPanel({
               min="10"
               step="50"
               value={bankroll}
-              onChange={(e) => setBankroll(e.target.value)}
+              onChange={(e) => setBankrollValue(e.target.value)}
               className="num-tabular w-16 bg-transparent font-black text-emerald-300 focus:outline-none text-right"
             />
             <span className="text-slate-500 font-bold">u</span>
@@ -457,6 +512,8 @@ export function GreenLightSniperPanel({
                       ? '🟢 GREEN LIGHT'
                       : item.blockedByTeam
                       ? '🛑 TEAM FAIL'
+                      : item.isHtPivot && !item.isHalftimeZeroZero
+                      ? `⏳ 0–0 HT ≥ ${item.targetOdd.toFixed(2)}`
                       : `⏳ WAIT ≥ ${item.targetOdd.toFixed(2)}`}
                   </span>
                 </div>
@@ -468,6 +525,11 @@ export function GreenLightSniperPanel({
                     <strong className="text-white">@{item.effectiveOdd.toFixed(2)}</strong> · Target:{' '}
                     <strong className="text-sky-300">≥@{item.targetOdd.toFixed(2)}</strong>
                   </p>
+                  {item.sniperNote && (
+                    <p className="mt-1 text-[10px] leading-snug text-slate-300/90">
+                      {item.sniperNote}
+                    </p>
+                  )}
                 </div>
 
                 {/* Quarter-Kelly & Progress Bar */}
@@ -509,12 +571,7 @@ export function GreenLightSniperPanel({
                       min="1.01"
                       placeholder={item.effectiveOdd.toFixed(2)}
                       value={liveOddOverrides[item.key] ?? ''}
-                      onChange={(e) =>
-                        setLiveOddOverrides((prev) => ({
-                          ...prev,
-                          [item.key]: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => setLiveOddValue(item.key, e.target.value)}
                       className="num-tabular w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-bold text-white focus:border-emerald-400 focus:outline-none"
                     />
                   </label>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { getMatchPhase } from '../engine/analyzer.js';
+import { computeExpectedValue, computeQuarterKellyStake } from '../engine/quant.js';
 
 function TeamBadge({ name, logo }) {
   const [failed, setFailed] = useState(false);
@@ -58,6 +59,9 @@ export function MatchCard({
   match,
   isTomorrow = false,
   nowMs,
+  bankrollNum = 1000,
+  liveOddOverrides = {},
+  onLiveOddChange,
   onInspect,
   onRemove,
   actionSlot,
@@ -93,10 +97,25 @@ export function MatchCard({
   const neutralWidth = (neutralCount / 21) * 100;
   const failWidth = (failCount / 21) * 100;
 
-  const evPct = Number(match.evPct ?? 0);
-  const kellyStake = Number(match.kellyStakePct ?? 0);
-  const topScore = match.quant?.topScores?.[0];
   const support = match.tipSupport || null;
+  const sniperKey = `core::${match.id}`;
+  const rawOverride = liveOddOverrides[sniperKey] ?? '';
+  const overrideNum = parseFloat(rawOverride);
+  const hasOverride = Number.isFinite(overrideNum) && overrideNum > 1.005;
+  const effectiveOdd = hasOverride ? overrideNum : Number(match.pickOdd);
+  const blockedByTeam = (support?.teamFails?.length ?? 0) > 0;
+  const evPct = hasOverride
+    ? computeExpectedValue(match.modelProb || 0.7, effectiveOdd)
+    : Number(match.evPct ?? 0);
+  const kellyStake = blockedByTeam
+    ? 0
+    : hasOverride
+    ? computeQuarterKellyStake(match.modelProb || 0.7, effectiveOdd, 1.16)
+    : Number(match.kellyStakePct ?? 0);
+  const stakeUnits = Number(((bankrollNum * kellyStake) / 100).toFixed(1));
+  const targetOdd = Number(support?.targetGreenLightOdd || 1.18);
+  const isGreenLight = !blockedByTeam && effectiveOdd >= targetOdd && evPct >= 1.5 && kellyStake > 0;
+  const topScore = match.quant?.topScores?.[0];
 
   const supportStyles = {
     emerald: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
@@ -172,7 +191,7 @@ export function MatchCard({
 
           <div className="text-right shrink-0 space-y-1">
             <span className="num-tabular inline-block rounded-xl bg-emerald-500/20 border border-emerald-400/45 px-3 py-1.5 text-xs font-black text-emerald-300 shadow-sm shadow-emerald-500/10">
-              {match.pick} @ {Number(match.pickOdd).toFixed(2)}
+              {match.pick} @ {effectiveOdd.toFixed(2)}
             </span>
             <div className="flex items-center justify-end gap-1.5">
               <span
@@ -189,12 +208,14 @@ export function MatchCard({
               </span>
               <span
                 className={`num-tabular rounded-md border px-1.5 py-0.5 text-[10px] font-black ${
-                  kellyStake > 0
+                  isGreenLight
+                    ? 'border-emerald-400/60 bg-emerald-500 text-slate-950'
+                    : kellyStake > 0
                     ? 'border-teal-500/40 bg-teal-500/15 text-teal-300'
                     : 'border-slate-700 bg-slate-900 text-slate-400'
                 }`}
               >
-                {kellyStake > 0 ? `Kelly ${kellyStake}%` : 'NO BET'}
+                {kellyStake > 0 ? `Kelly ${kellyStake}% (${stakeUnits}u)` : 'NO BET'}
               </span>
             </div>
           </div>
@@ -264,6 +285,27 @@ export function MatchCard({
             <p className="text-slate-200/90 leading-snug">
               <strong className="text-white">Tip Support:</strong> {support.supportAction}
             </p>
+            {onLiveOddChange && !blockedByTeam && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70 text-[10px]">
+                <label className="inline-flex items-center gap-1.5 text-slate-300">
+                  <span>Sniper Live Odd (Target ≥ @{targetOdd.toFixed(2)}):</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="1.01"
+                    placeholder={effectiveOdd.toFixed(2)}
+                    value={rawOverride}
+                    onChange={(e) => onLiveOddChange(sniperKey, e.target.value)}
+                    className="num-tabular w-16 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right font-bold text-white focus:border-emerald-400 focus:outline-none"
+                  />
+                </label>
+                <span className={`num-tabular font-black ${isGreenLight ? 'text-emerald-300' : 'text-slate-400'}`}>
+                  {isGreenLight
+                    ? `🟢 GREEN LIGHT · ${kellyStake}% (${stakeUnits}u)`
+                    : `⏳ Wait ≥ @${targetOdd.toFixed(2)}`}
+                </span>
+              </div>
+            )}
           </div>
         )}
 

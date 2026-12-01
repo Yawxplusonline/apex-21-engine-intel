@@ -1,8 +1,17 @@
 import React, { useState } from 'react';
 import { Timer } from 'lucide-react';
 import { getMatchPhase } from '../engine/analyzer.js';
+import { computeExpectedValue, computeQuarterKellyStake } from '../engine/quant.js';
 
-export function FiveMinuteIntervalSection({ todayMatches, tomorrowMatches, nowMs, onInspect }) {
+export function FiveMinuteIntervalSection({
+  todayMatches,
+  tomorrowMatches,
+  nowMs,
+  bankrollNum = 1000,
+  liveOddOverrides = {},
+  onLiveOddChange,
+  onInspect,
+}) {
   const [scope, setScope] = useState('TODAY');
 
   const todayQualified = todayMatches.filter(
@@ -115,78 +124,112 @@ export function FiveMinuteIntervalSection({ todayMatches, tomorrowMatches, nowMs
             )}
           </div>
         ) : (
-          displayList.map((m) => (
-            <div key={m.id} className="rounded-2xl border border-cyan-500/30 bg-slate-950/85 p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-lg bg-cyan-500/15 border border-cyan-400/30 px-2.5 py-0.5 text-[11px] font-bold text-cyan-300">
-                  {m.leagueLabel} · {m.federation.code}
-                </span>
-                <span className="text-[11px] font-bold text-slate-400">
-                  {scope === 'TOMORROW' ? `${m.date} · ` : ''}
-                  {m.time}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-black text-white">{m.match}</h3>
-                <button
-                  type="button"
-                  onClick={() => onInspect(m)}
-                  className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer"
-                >
-                  21E Audit →
-                </button>
-              </div>
-              <p className="num-tabular text-[11px] text-slate-400">
-                1–15m Goal Share:{' '}
-                <span className="text-white font-semibold">
-                  {m.earlyGoalPctHome}% H / {m.earlyGoalPctAway}% A
-                </span>{' '}
-                · Earliest H2H Goal:{' '}
-                <span className="text-emerald-300 font-semibold">{m.h2hEarliestGoalMin}&apos;</span>{' '}
-                <span className="ml-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">
-                  {m.hasVerifiedIntervalStats ? 'VERIFIED STATS' : 'POISSON EST.'}
-                </span>
-              </p>
-              <div className="num-tabular grid grid-cols-2 gap-2 pt-1 text-xs">
-                <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-2.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <p className="text-[10px] font-bold uppercase text-slate-400">5-Min (00:00–04:59)</p>
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-black text-cyan-300">
-                      {m.kelly5mPct > 0 ? `Kelly ${m.kelly5mPct}%` : `Wait ≥@${m.target5mOdd}`}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 font-black text-cyan-300">
-                    Under 0.5 / Draw @ {Number(m.odd5mUnder05).toFixed(2)}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-slate-400">
-                    Poisson: {((m.quant?.probs?.under05_5m || 0.91) * 100).toFixed(1)}% · EV{' '}
-                    <span className={m.ev5mPct >= 0 ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
-                      {m.ev5mPct >= 0 ? '+' : ''}
-                      {m.ev5mPct}%
-                    </span>
-                  </p>
+          displayList.map((m) => {
+            const sniperKey = `interval::${m.id}`;
+            const raw10m = liveOddOverrides[sniperKey] ?? '';
+            const override10m = parseFloat(raw10m);
+            const hasOverride10m = Number.isFinite(override10m) && override10m > 1.005;
+            const eff10mOdd = hasOverride10m ? override10m : Number(m.odd10mDraw);
+            const prob10m = m.quant?.probs?.draw_10m || 0.84;
+            const liveEv10m = hasOverride10m ? computeExpectedValue(prob10m, eff10mOdd) : m.ev10mPct;
+            const liveKelly10m = hasOverride10m
+              ? computeQuarterKellyStake(prob10m, eff10mOdd, 1.16)
+              : m.kelly10mPct;
+            const units5m = Number(((bankrollNum * (m.kelly5mPct || 0)) / 100).toFixed(1));
+            const units10m = Number(((bankrollNum * (liveKelly10m || 0)) / 100).toFixed(1));
+            const is10mGreen = eff10mOdd >= Number(m.target10mOdd || 1.18) && liveEv10m >= 1.5 && liveKelly10m > 0;
+
+            return (
+              <div key={m.id} className="rounded-2xl border border-cyan-500/30 bg-slate-950/85 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-lg bg-cyan-500/15 border border-cyan-400/30 px-2.5 py-0.5 text-[11px] font-bold text-cyan-300">
+                    {m.leagueLabel} · {m.federation.code}
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-400">
+                    {scope === 'TOMORROW' ? `${m.date} · ` : ''}
+                    {m.time}
+                  </span>
                 </div>
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <p className="text-[10px] font-bold uppercase text-emerald-300">10-Min (00:00–09:59)</p>
-                    <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-black text-emerald-200">
-                      {m.kelly10mPct > 0 ? `Kelly ${m.kelly10mPct}%` : `Wait ≥@${m.target10mOdd}`}
-                    </span>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-white">{m.match}</h3>
+                  <button
+                    type="button"
+                    onClick={() => onInspect(m)}
+                    className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer"
+                  >
+                    21E Audit →
+                  </button>
+                </div>
+                <p className="num-tabular text-[11px] text-slate-400">
+                  1–15m Goal Share:{' '}
+                  <span className="text-white font-semibold">
+                    {m.earlyGoalPctHome}% H / {m.earlyGoalPctAway}% A
+                  </span>{' '}
+                  · Earliest H2H Goal:{' '}
+                  <span className="text-emerald-300 font-semibold">{m.h2hEarliestGoalMin}&apos;</span>{' '}
+                  <span className="ml-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">
+                    {m.hasVerifiedIntervalStats ? 'VERIFIED STATS' : 'POISSON EST.'}
+                  </span>
+                </p>
+                <div className="num-tabular grid grid-cols-2 gap-2 pt-1 text-xs">
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-2.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-[10px] font-bold uppercase text-slate-400">5-Min (00:00–04:59)</p>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-black text-cyan-300">
+                        {m.kelly5mPct > 0 ? `Kelly ${m.kelly5mPct}% (${units5m}u)` : `Wait ≥@${m.target5mOdd}`}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 font-black text-cyan-300">
+                      Under 0.5 / Draw @ {Number(m.odd5mUnder05).toFixed(2)}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      Poisson: {((m.quant?.probs?.under05_5m || 0.91) * 100).toFixed(1)}% · EV{' '}
+                      <span className={m.ev5mPct >= 0 ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
+                        {m.ev5mPct >= 0 ? '+' : ''}
+                        {m.ev5mPct}%
+                      </span>
+                    </p>
                   </div>
-                  <p className="mt-0.5 font-black text-white">
-                    Result up to 10&apos; (X) @ {Number(m.odd10mDraw).toFixed(2)}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-emerald-200/80">
-                    Poisson: {((m.quant?.probs?.draw_10m || 0.84) * 100).toFixed(1)}% · EV{' '}
-                    <span className={m.ev10mPct >= 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
-                      {m.ev10mPct >= 0 ? '+' : ''}
-                      {m.ev10mPct}%
-                    </span>
-                  </p>
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-[10px] font-bold uppercase text-emerald-300">10-Min (00:00–09:59)</p>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
+                          is10mGreen ? 'bg-emerald-500 text-slate-950' : 'bg-emerald-500/20 text-emerald-200'
+                        }`}
+                      >
+                        {liveKelly10m > 0 ? `Kelly ${liveKelly10m}% (${units10m}u)` : `Wait ≥@${m.target10mOdd}`}
+                      </span>
+                    </div>
+                    <p className="font-black text-white">
+                      Result up to 10&apos; (X) @ {eff10mOdd.toFixed(2)}
+                    </p>
+                    <p className="text-[10px] text-emerald-200/80">
+                      Poisson: {(prob10m * 100).toFixed(1)}% · EV{' '}
+                      <span className={liveEv10m >= 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
+                        {liveEv10m >= 0 ? '+' : ''}
+                        {liveEv10m}%
+                      </span>
+                    </p>
+                    {onLiveOddChange && (
+                      <label className="flex items-center justify-between gap-1 pt-1 border-t border-emerald-500/20 text-[10px] text-slate-300">
+                        <span>Live 10m Odd:</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="1.01"
+                          placeholder={eff10mOdd.toFixed(2)}
+                          value={raw10m}
+                          onChange={(e) => onLiveOddChange(sniperKey, e.target.value)}
+                          className="num-tabular w-14 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right font-bold text-white focus:border-emerald-400 focus:outline-none"
+                        />
+                      </label>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </section>

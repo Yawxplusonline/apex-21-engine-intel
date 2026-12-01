@@ -787,26 +787,31 @@ export function buildAnalyzedSystemMatch(raw) {
       /0\s*[-:]\s*0/.test(String(raw.liveScore || ''));
     const highTieRisk = shClubsMatched.some((c) => c.tieRisk === 'HIGH') || halfModel.probEqualPct >= 26.5;
 
-    let statusLabel = 'MONITOR · LIVE 0-0 HT PIVOT';
-    let executionTip = `Watch 1H tempo: if 0–0 at Halftime, compare Betwinner live 2H Over 0.5 vs Highest Scoring Half (2H) and take whichever pays higher.`;
-    if (isHalftimeZeroZero) {
-      statusLabel = '⚡ LIVE 0-0 HT PIVOT ACTIVE!';
-      executionTip = `HALFTIME 0–0 DETECTED! Compare Betwinner live 2H Over 0.5 Goals vs Highest Scoring Half: 2nd Half right now (mathematically identical) and take the higher odd!`;
-    } else if (gate2FirstHalfCeiling && strictGate3 && !highTieRisk) {
-      statusLabel = 'PRE-MATCH QUALIFIED (ALL GATES ✓)';
-      executionTip = `Passes 1H Ceiling (λ_1H ${halfModel.lambda1H} < 1.10) & 2H Floor (${halfModel.prob2HOver05Pct}% ≥ 85%). Target Highest Scoring Half: 2nd Half @ ≥ ${Number((halfModel.fairOdd2HHigher * 1.03).toFixed(2))}.`;
-    } else if (!gate2FirstHalfCeiling) {
-      statusLabel = '1H BLOWOUT CAUTION (λ_1H ≥ 1.10)';
-      executionTip = `1st-Half expected goals (${halfModel.lambda1H}) exceed 1.10 ceiling — skip pre-match to avoid 2–3 goal 1H blowout; only enter live if 0–0 at HT.`;
-    } else if (!strictGate3 || highTieRisk) {
-      statusLabel = 'EQUAL / TIE (X) TRAP WATCH';
-      executionTip = `Elevated Equal/Tie risk (${halfModel.probEqualPct}% tie prob · 2H O0.5 ${halfModel.prob2HOver05Pct}%). Wait for 0–0 HT pivot or verify ≥ ${Number((halfModel.fairOdd2HHigher * 1.04).toFixed(2))} value.`;
-    }
-
-    const targetOdd2HHigher = Number((halfModel.fairOdd2HHigher * 1.03).toFixed(2));
+    const targetOdd2HHigher = Number(
+      (halfModel.fairOdd2HHigher * (highTieRisk ? 1.04 : 1.03)).toFixed(2)
+    );
+    const targetOddHtPivot = Number(
+      Math.max(1.18, Number((halfModel.fairOdd2HOver05 * 1.02).toFixed(2))).toFixed(2)
+    );
     const estOdd2HHigher = Number(Math.max(1.65, halfModel.fairOdd2HHigher * 0.97).toFixed(2));
     const ev2HHigherPct = computeExpectedValue(halfModel.prob2HHigherPct / 100, estOdd2HHigher);
     const kelly2HHigherPct = computeQuarterKellyStake(halfModel.prob2HHigherPct / 100, estOdd2HHigher, 1.16);
+
+    let statusLabel = 'MONITOR · LIVE 0-0 HT PIVOT';
+    let executionTip = `Watch 1H tempo: if 0–0 at Halftime, enter live 2H Over 0.5 or 2H Highest @ ≥ ${targetOddHtPivot.toFixed(2)} for auto Quarter-Kelly sizing.`;
+    if (isHalftimeZeroZero) {
+      statusLabel = '⚡ LIVE 0-0 HT PIVOT ACTIVE!';
+      executionTip = `HALFTIME 0–0 DETECTED! Compare Betwinner live 2H Over 0.5 vs Highest Scoring Half (2H) — Green-Light Target ≥ ${targetOddHtPivot.toFixed(2)}!`;
+    } else if (gate2FirstHalfCeiling && strictGate3 && !highTieRisk) {
+      statusLabel = 'PRE-MATCH QUALIFIED (ALL GATES ✓)';
+      executionTip = `Passes 1H Ceiling (λ_1H ${halfModel.lambda1H} < 1.10) & 2H Floor (${halfModel.prob2HOver05Pct}% ≥ 85%). Sniper Target: ≥ ${targetOdd2HHigher.toFixed(2)}.`;
+    } else if (!gate2FirstHalfCeiling) {
+      statusLabel = '1H BLOWOUT CAUTION (λ_1H ≥ 1.10)';
+      executionTip = `1st-Half xG (${halfModel.lambda1H}) exceeds 1.10 ceiling — skip pre-match; Sniper armed for live 0–0 HT pivot @ ≥ ${targetOddHtPivot.toFixed(2)}.`;
+    } else if (!strictGate3 || highTieRisk) {
+      statusLabel = 'EQUAL / TIE (X) TRAP WATCH';
+      executionTip = `Elevated Equal/Tie risk (${halfModel.probEqualPct}% tie prob · 2H O0.5 ${halfModel.prob2HOver05Pct}%). Sniper armed: Wait for 0–0 HT pivot (≥ ${targetOddHtPivot.toFixed(2)}) or verify 2H>1H ≥ ${targetOdd2HHigher.toFixed(2)}.`;
+    }
 
     secondHalfHighest = {
       qualified: true,
@@ -823,6 +828,7 @@ export function buildAnalyzedSystemMatch(raw) {
       ev2HHigherPct,
       kelly2HHigherPct,
       targetOdd2HHigher,
+      targetOddHtPivot,
       statusLabel,
       executionTip,
     };

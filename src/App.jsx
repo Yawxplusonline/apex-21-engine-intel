@@ -86,6 +86,34 @@ export default function App() {
   const [scannerModalOpen, setScannerModalOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
+  // Shared Quarter-Kelly bankroll & live bookie odd overrides synced across Sniper + all 4 tip engines
+  const [bankroll, setBankroll] = useState(() => {
+    try {
+      return localStorage.getItem('apex_21engine_bankroll_v1') || '1000';
+    } catch {
+      return '1000';
+    }
+  });
+  const [liveOddOverrides, setLiveOddOverrides] = useState({});
+
+  const bankrollNum = Math.max(10, Number(bankroll) || 1000);
+
+  const handleBankrollChange = useCallback((val) => {
+    setBankroll(val);
+    try {
+      localStorage.setItem('apex_21engine_bankroll_v1', String(val));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const handleLiveOddChange = useCallback((key, val) => {
+    setLiveOddOverrides((prev) => ({
+      ...prev,
+      [key]: val,
+    }));
+  }, []);
+
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef(null);
   const todayRef = useRef([]);
@@ -727,6 +755,10 @@ export default function App() {
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
+          bankroll={bankroll}
+          onBankrollChange={handleBankrollChange}
+          liveOddOverrides={liveOddOverrides}
+          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
         />
@@ -935,6 +967,9 @@ export default function App() {
                   match={m}
                   isTomorrow={false}
                   nowMs={nowMs}
+                  bankrollNum={bankrollNum}
+                  liveOddOverrides={liveOddOverrides}
+                  onLiveOddChange={handleLiveOddChange}
                   onInspect={setAuditMatch}
                   onRemove={handleRemoveCustomMatch}
                 />
@@ -991,6 +1026,9 @@ export default function App() {
                   match={m}
                   isTomorrow={true}
                   nowMs={nowMs}
+                  bankrollNum={bankrollNum}
+                  liveOddOverrides={liveOddOverrides}
+                  onLiveOddChange={handleLiveOddChange}
                   onInspect={setAuditMatch}
                   onRemove={handleRemoveCustomMatch}
                 />
@@ -1004,6 +1042,9 @@ export default function App() {
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
+          bankrollNum={bankrollNum}
+          liveOddOverrides={liveOddOverrides}
+          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
         />
 
@@ -1012,6 +1053,9 @@ export default function App() {
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
+          bankrollNum={bankrollNum}
+          liveOddOverrides={liveOddOverrides}
+          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
         />
 
@@ -1020,6 +1064,9 @@ export default function App() {
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
+          bankrollNum={bankrollNum}
+          liveOddOverrides={liveOddOverrides}
+          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
         />
 
