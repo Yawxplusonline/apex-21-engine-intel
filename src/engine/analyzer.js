@@ -620,9 +620,20 @@ export function buildAnalyzedSystemMatch(raw) {
   const teamFails = engines.filter((e) => e.vote === 'FAIL' && e.scope === 'TEAM');
   const matchFails = engines.filter((e) => e.vote === 'FAIL' && e.scope === 'MATCH');
 
+  // Exact mathematical Green-Light Target Odd: guarantees >= 1.18 floor AND >= +2.0% EV
+  const targetGreenLightOdd = Number(
+    Math.max(1.18, Number((fairOdd * 1.02).toFixed(2))).toFixed(2)
+  );
+  const isGreenLightNow =
+    teamFails.length === 0 &&
+    pickOdd >= 1.16 &&
+    evPct >= 2.0 &&
+    overround <= 108.5 &&
+    context !== 'TRAP';
+
   let supportLabel = 'FULL TIP SUPPORT';
   let supportTone = 'emerald';
-  let supportAction = `Back ${backedTeam} (${pick} @ ${pickOdd.toFixed(2)}) — Quarter-Kelly ${kellyStakePct}% stake.`;
+  let supportAction = `GREEN LIGHT — Back ${backedTeam} (${pick} @ ${pickOdd.toFixed(2)}) · Quarter-Kelly ${kellyStakePct}% stake.`;
   let supportHeadline = '';
 
   if (teamFails.length === 0 && matchFails.length === 0) {
@@ -634,12 +645,12 @@ export function buildAnalyzedSystemMatch(raw) {
       supportLabel = `TEAM SUPPORTED · MATCH PRICE TOO SHORT`;
       supportTone = 'sky';
       supportHeadline = `${backedTeam} (${pick}) is strongly supported on football merit (0 team fails, ${modelProbPct}% model prob, ${quant.lambdaH}–${quant.lambdaA} xG), but ${matchFails.length} engine(s) fail against the Match Market Price (@${pickOdd.toFixed(2)} is below the 1.16 floor with ${evPct}% EV).`;
-      supportAction = `Do NOT stake pre-match @${pickOdd.toFixed(2)}. Wait for live in-play odds ≥ ${Math.max(1.18, fairOdd).toFixed(2)} or skip to protect bankroll.`;
+      supportAction = `Do NOT stake pre-match @${pickOdd.toFixed(2)}. Green-Light Target: wait for live in-play odds ≥ ${targetGreenLightOdd.toFixed(2)}.`;
     } else {
       supportLabel = `TEAM SUPPORTED · MATCH MARKET CAUTION`;
       supportTone = 'amber';
       supportHeadline = `${backedTeam} (${pick}) passes every team check (0 team fails, ${modelProbPct}% model prob), but ${matchFails.length} engine(s) fail against the Match/Market (${matchFails.map((f) => f.id).join(', ')} — ${evPct}% EV vs fair @${fairOdd.toFixed(2)}).`;
-      supportAction = `Only consider ${backedTeam} (${pick}) if odds drift ≥ ${fairOdd.toFixed(2)} to turn EV positive; otherwise skip.`;
+      supportAction = `Green-Light Target: stake ${backedTeam} (${pick}) only if odds reach ≥ ${targetGreenLightOdd.toFixed(2)} (+2% EV); otherwise skip.`;
     }
   } else if (teamFails.length > 0 && matchFails.length === 0) {
     supportLabel = `TEAM WARNING (${teamFails.map((f) => f.target).join(', ')})`;
@@ -652,7 +663,7 @@ export function buildAnalyzedSystemMatch(raw) {
     supportHeadline = `Fails against both ${teamFails[0].target} (${teamFails.map((f) => f.id).join(', ')}) and the Match/Market (${matchFails.map((f) => f.id).join(', ')} — ${evPct}% EV at @${pickOdd.toFixed(2)}).`;
     supportAction = pickOdd < 1.16
       ? `NO BET pre-match on ${backedTeam} (${pick} @${pickOdd.toFixed(2)}). High downside risk for minimal return.`
-      : `NO BET — wait for confirmed XI or price ≥ ${fairOdd.toFixed(2)}.`;
+      : `NO BET — wait for confirmed XI and price ≥ ${targetGreenLightOdd.toFixed(2)}.`;
   }
 
   const tipSupport = {
@@ -661,6 +672,8 @@ export function buildAnalyzedSystemMatch(raw) {
     supportTone,
     supportHeadline,
     supportAction,
+    targetGreenLightOdd,
+    isGreenLightNow,
     teamFails: teamFails.map((f) => ({ id: f.id, name: f.name, target: f.target, reason: f.reason })),
     matchFails: matchFails.map((f) => ({ id: f.id, name: f.name, target: f.target, reason: f.reason })),
   };

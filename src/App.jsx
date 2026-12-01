@@ -31,6 +31,7 @@ import {
   syncHistoryLedger,
 } from './engine/storage.js';
 import { MatchCard } from './components/MatchCard.jsx';
+import { GreenLightSniperPanel } from './components/GreenLightSniperPanel.jsx';
 import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
 import { FiveMinuteIntervalSection } from './components/FiveMinuteIntervalSection.jsx';
 import { GoalStepDownSection } from './components/GoalStepDownSection.jsx';
@@ -39,6 +40,7 @@ import { HistoryLedgerSection } from './components/HistoryLedgerSection.jsx';
 import { AuditModal, ScannerModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
+  { href: '#sniper-section', label: 'Green-Light Sniper' },
   { href: '#pillars-section', label: '21-Pillar Core' },
   { href: '#targets-section', label: 'Targets' },
   { href: '#engine5-section', label: 'Engine 5' },
@@ -717,6 +719,15 @@ export default function App() {
             <p className="mt-1 text-xs text-slate-400">Caution / FT Auto-Graded</p>
           </div>
         </section>
+
+        {/* Live Target-Odds Sniper & Green-Light Stake Trigger */}
+        <GreenLightSniperPanel
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          nowMs={nowMs}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
 
         {/* League Rules & 21-Pillar Overview */}
         <section id="pillars-section" className="glass-panel rounded-2xl p-5">
