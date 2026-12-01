@@ -649,8 +649,14 @@ export default function App() {
                   STANDINGS: {liveFeedStatus.standings}
                 </span>
               )}
+              <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold text-cyan-300">
+                {liveFeedStatus.weather || 'OPEN-METEO LIVE'}
+              </span>
+              <span className="rounded-md border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[10px] font-bold text-purple-300">
+                {liveFeedStatus.newsRss || 'GOOGLE RSS LIVE'}
+              </span>
               <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300">
-                DIXON-COLES POISSON · EV · KELLY
+                DIXON-COLES · EV · KELLY
               </span>
             </div>
           </div>

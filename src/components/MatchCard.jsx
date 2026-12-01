@@ -152,9 +152,8 @@ export function MatchCard({
             <p className="num-tabular text-[11px] text-slate-400 pt-0.5">
               {phase.label}
               {match.venueName ? ` · ${match.venueName}` : ''}
-              {match.restHoursHome || match.restHoursAway
-                ? ` · Rest ${match.restHoursHome ?? '?'}h/${match.restHoursAway ?? '?'}h`
-                : ''}
+              {match.weather ? ` · ${match.weather.tempC}°C` : ''}
+              {Number.isFinite(match.awayTravelKm) ? ` · Travel ${match.awayTravelKm.toLocaleString()}km` : ''}
             </p>
           </div>
 
