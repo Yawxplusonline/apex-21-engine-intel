@@ -417,6 +417,8 @@ export default function App() {
   const filteredTodayMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return activeTodayMatches.filter((m) => {
+      // Strict Rule: Algeria Ligue 1 games live exclusively in the HT/FT Draw Terminal (no 1X / X2 tips)
+      if (m.league === 'algeria') return false;
       if (selectedLeague !== 'ALL' && m.league !== selectedLeague) return false;
       if (selectedTeam && !matchesSelectedTeam(m.match, selectedTeam)) return false;
       if (q) {
@@ -433,6 +435,8 @@ export default function App() {
   const filteredTomorrowMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tomorrowMatches.filter((m) => {
+      // Strict Rule: Algeria Ligue 1 games live exclusively in the HT/FT Draw Terminal (no 1X / X2 tips)
+      if (m.league === 'algeria') return false;
       if (selectedLeague !== 'ALL' && m.league !== selectedLeague) return false;
       if (selectedTeam && !matchesSelectedTeam(m.match, selectedTeam)) return false;
       if (q) {
@@ -442,6 +446,13 @@ export default function App() {
       return true;
     });
   }, [tomorrowMatches, selectedLeague, selectedTeam, searchQuery]);
+
+  const algeriaActiveCount = useMemo(
+    () =>
+      activeTodayMatches.filter((m) => m.league === 'algeria').length +
+      tomorrowMatches.filter((m) => m.league === 'algeria').length,
+    [activeTodayMatches, tomorrowMatches]
+  );
 
   const dropPool = useMemo(() => {
     const combined = [...activeTodayMatches, ...tomorrowMatches];
@@ -837,7 +848,12 @@ export default function App() {
               <p className="mt-0.5 text-xs text-slate-400">
                 Non-system leagues are automatically excluded.{' '}
                 <span className="text-amber-300 font-semibold">🇩🇰 Denmark 1st Division</span> exclusively gets{' '}
-                <span className="text-amber-300 font-semibold">Over 1.5 Goals</span>; all other system leagues strictly get{' '}
+                <span className="text-amber-300 font-semibold">Over 1.5 Goals</span>;{' '}
+                <span className="text-amber-200 font-semibold">🇩🇿 Algeria Ligue 1</span> is strictly routed to the{' '}
+                <a href="#ht-ft-draw-section" className="text-amber-300 font-bold underline">
+                  HT/FT Draw Terminal (1st Half or Match Result — X)
+                </a>{' '}
+                with zero 1X/X2 tips; all other system leagues strictly get{' '}
                 <span className="text-emerald-300 font-semibold">1X</span> or{' '}
                 <span className="text-sky-300 font-semibold">X2</span>.
               </p>
@@ -1019,11 +1035,27 @@ export default function App() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
             {filteredTodayMatches.length === 0 ? (
               <div className="glass-panel col-span-full rounded-2xl p-6 text-center text-xs text-slate-400">
-                All today&apos;s verified system-league fixtures have finished and been automatically settled in the Win / Loss History Ledger below — check{' '}
-                <a href="#tomorrows-games-section" className="font-bold text-sky-300 underline hover:text-sky-200">
-                  Tomorrow&apos;s Games ({kpis.tomorrowTotal})
-                </a>
-                !
+                {selectedLeague === 'algeria' ? (
+                  <>
+                    <span className="font-bold text-amber-300">🇩🇿 Algeria Ligue 1 ({algeriaActiveCount} game{algeriaActiveCount === 1 ? '' : 's'})</span> is strictly restricted to{' '}
+                    <span className="font-bold text-white">1st Half or Match Result — X</span> (no 1X / X2 tips) — view all Algeria Ligue 1 fixtures in the{' '}
+                    <a href="#ht-ft-draw-section" className="font-bold text-amber-300 underline hover:text-amber-200">
+                      HT/FT Draw Terminal →
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    All today&apos;s verified system-league 1X/X2 fixtures have finished or been routed to specialized terminals — check{' '}
+                    <a href="#ht-ft-draw-section" className="font-bold text-amber-300 underline hover:text-amber-200">
+                      HT/FT Draw ({algeriaActiveCount} Algeria)
+                    </a>{' '}
+                    or{' '}
+                    <a href="#tomorrows-games-section" className="font-bold text-sky-300 underline hover:text-sky-200">
+                      Tomorrow&apos;s Games ({kpis.tomorrowTotal})
+                    </a>
+                    !
+                  </>
+                )}
               </div>
             ) : (
               filteredTodayMatches.map((m) => (

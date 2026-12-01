@@ -25,6 +25,7 @@ export function HtFtDrawSection({
 
   const baseList = dayScope === 'TODAY' ? todayQualified : tomorrowQualified;
   const displayList = baseList.filter((m) => {
+    if (gateFilter === 'ALGERIA') return m.htFtDraw.isAlgeriaRestricted;
     if (gateFilter === 'PASSED_4') return m.htFtDraw.allFourGatesPassed;
     if (gateFilter === 'ANCHORS') return m.htFtDraw.isAnchorClub;
     return true;
@@ -58,12 +59,12 @@ export function HtFtDrawSection({
               HT / FT DRAW ENGINE · 1ST HALF OR MATCH RESULT (X)
             </span>
             <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-              4-GATE PRE-MATCH FILTER · 18 SPECIALIST CLUBS
+              🇩🇿 ALL ALGERIA LIGUE 1 GAMES RESTRICTED HERE (ZERO 1X/X2)
             </span>
           </div>
           <h2 className="mt-1.5 text-base font-black text-white sm:text-lg flex items-center gap-2">
             <Scale className="h-5 w-5 text-amber-400 shrink-0" />
-            1st-Half Result OR Match Result (Draw) Terminal &amp; Betwinner Comparator
+            1st-Half Result OR Match Result (Draw) Terminal &amp; Football.com / Betwinner Comparator
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
             Computes exact Half-Split Poisson probability{' '}
@@ -138,6 +139,10 @@ export function HtFtDrawSection({
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         {[
           { id: 'ALL', label: `All Candidates (${baseList.length})` },
+          {
+            id: 'ALGERIA',
+            label: `🇩🇿 Algeria Ligue 1 (${baseList.filter((m) => m.htFtDraw.isAlgeriaRestricted).length})`,
+          },
           {
             id: 'PASSED_4',
             label: `4/4 Gates Passed (${baseList.filter((m) => m.htFtDraw.allFourGatesPassed).length})`,
@@ -385,11 +390,11 @@ export function HtFtDrawSection({
                     </div>
                   </div>
 
-                  {/* Sniper-Synced Betwinner Comparator */}
+                  {/* Sniper-Synced Football.com / Betwinner Comparator */}
                   <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-2.5 space-y-2 text-[11px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-amber-300 inline-flex items-center gap-1">
-                        <Zap className="h-3.5 w-3.5" /> Sniper-Synced Betwinner Draw Comparator
+                        <Zap className="h-3.5 w-3.5" /> Football.com / Betwinner Draw Comparator
                       </span>
                       <span className="num-tabular text-[10px] text-slate-400">
                         HT/FT X: ≥@{d.targetOddHtOrFtDraw.toFixed(2)} · 1H X: ≥@{d.targetOdd1HDraw.toFixed(2)}

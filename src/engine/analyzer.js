@@ -340,7 +340,23 @@ export function buildAnalyzedSystemMatch(raw) {
     bothVerified,
   });
 
-  // 2. Independent EV-Aware Market Selection (respecting strict Denmark Over 1.5 / others 1X or X2 rules)
+  // Pre-compute HT/FT Draw model so Algeria Ligue 1 is strictly routed to "1st Half or Match Result — X" (zero 1X/X2)
+  const isSlowStart = SLOW_START_LEAGUE_IDS.has(leagueId);
+  const htFtClubsMatched = HT_FT_DRAW_CLUBS.filter(
+    (c) => c.pattern.test(homeTeam) || c.pattern.test(awayTeam)
+  );
+  const hasTier1HtClub = htFtClubsMatched.some((c) => c.tier === 'TIER1_HT');
+  const hasTier2FtClub = htFtClubsMatched.some((c) => c.tier === 'TIER2_FT');
+  const drawModel = computeHtFtDrawModel({
+    lambdaH: quant.lambdaH,
+    lambdaA: quant.lambdaA,
+    isTier1HtDraw: hasTier1HtClub,
+    isTier2FtDraw: hasTier2FtClub,
+    isSlowStart,
+  });
+
+  // 2. Independent EV-Aware Market Selection
+  // Strict League Rules: Denmark 1st Div -> Over 1.5 Goals | Algeria Ligue 1 -> HT/FT Draw (NO 1X/X2!) | Others -> 1X or X2
   let pick = '1X';
   let pickOdd = o1x;
   let modelProb = quant.probs.dc1X;
@@ -351,6 +367,11 @@ export function buildAnalyzedSystemMatch(raw) {
     pickOdd = o15;
     modelProb = quant.probs.over15;
     fairOdd = quant.fairOdds.over15;
+  } else if (leagueId === 'algeria') {
+    pick = '1st Half or Match Result — X';
+    pickOdd = drawModel.estOddHtOrFtDraw;
+    modelProb = drawModel.probHtOrFtDrawPct / 100;
+    fairOdd = drawModel.fairOddHtOrFtDraw;
   } else {
     const ev1X = computeExpectedValue(quant.probs.dc1X, o1x);
     const evX2 = computeExpectedValue(quant.probs.dcX2, ox2);
@@ -377,7 +398,10 @@ export function buildAnalyzedSystemMatch(raw) {
   const kellyStakePct = computeQuarterKellyStake(modelProb, pickOdd, 1.16);
   const modelProbPct = Number((modelProb * 100).toFixed(1));
 
-  const openPickOdd = safeOdd(raw.openPickOdd, Number((pickOdd + 0.04).toFixed(2)));
+  const openPickOdd =
+    leagueId === 'algeria'
+      ? Number((pickOdd + 0.04).toFixed(2))
+      : safeOdd(raw.openPickOdd, Number((pickOdd + 0.04).toFixed(2)));
   const steamPct = Number((((openPickOdd - pickOdd) / openPickOdd) * 100).toFixed(1));
   const federation = getFederationProfile(leagueId);
   const entropy = computeShannonEntropy(o1, ox, o2);
@@ -387,6 +411,8 @@ export function buildAnalyzedSystemMatch(raw) {
       ? Number(((entropy.probs[0] + entropy.probs[1]) * 100).toFixed(1))
       : pick === 'X2'
       ? Number(((entropy.probs[2] + entropy.probs[1]) * 100).toFixed(1))
+      : pick === '1st Half or Match Result — X'
+      ? Number(drawModel.probHtOrFtDrawPct)
       : Number(Math.min(89, (1 / o15) * 100 * 0.96).toFixed(1));
 
   const modelEdgePct = Number((modelProbPct - vigFreePickProb).toFixed(1));
@@ -395,8 +421,7 @@ export function buildAnalyzedSystemMatch(raw) {
   const pinnacleOdd = Number.isFinite(Number(raw.pinnaclePickOdd)) ? Number(raw.pinnaclePickOdd) : null;
   const sharpEdgePct = pinnacleOdd ? Number((((pickOdd / pinnacleOdd) - 1) * 100).toFixed(2)) : null;
 
-  // 3. 5-Minute & 10-Minute Interval Evaluation (Poisson-backed + Early-Goal Gate)
-  const isSlowStart = SLOW_START_LEAGUE_IDS.has(leagueId);
+  // 3. 5-Minute & 10-Minute Interval Evaluation (Poisson-backed + Early-Goal Gate; Algeria strictly restricted to HT/FT Draw)
   const hasVerifiedIntervalStats = Boolean(raw.earlyGoalPctHome !== undefined && raw.h2hEarliestGoalMin !== undefined);
   const earlyH = Number(raw.earlyGoalPctHome ?? Number(((1 - quant.probs.under05_5m) * 100).toFixed(1)));
   const earlyA = Number(raw.earlyGoalPctAway ?? Number(((1 - quant.probs.under05_5m) * 100).toFixed(1)));
@@ -412,6 +437,7 @@ export function buildAnalyzedSystemMatch(raw) {
 
   const intervalQualified =
     isSlowStart &&
+    leagueId !== 'algeria' &&
     context !== 'CUP_VARIANCE' &&
     o1 >= 1.4 &&
     earlyH < 10 &&
@@ -1054,19 +1080,8 @@ export function buildAnalyzedSystemMatch(raw) {
   }
 
   // 8. 1st-Half Result OR Match Result — Draw (HT X or FT X) 4-Gate Engine
-  const htFtClubsMatched = HT_FT_DRAW_CLUBS.filter(
-    (c) => c.pattern.test(homeTeam) || c.pattern.test(awayTeam)
-  );
-  const hasTier1HtClub = htFtClubsMatched.some((c) => c.tier === 'TIER1_HT');
-  const hasTier2FtClub = htFtClubsMatched.some((c) => c.tier === 'TIER2_FT');
-
-  const drawModel = computeHtFtDrawModel({
-    lambdaH: quant.lambdaH,
-    lambdaA: quant.lambdaA,
-    isTier1HtDraw: hasTier1HtClub,
-    isTier2FtDraw: hasTier2FtClub,
-    isSlowStart,
-  });
+  // Strictly routes ALL Algeria Ligue 1 games here (no 1X / X2 tips for Algeria Ligue 1!)
+  const isAlgeriaRestricted = leagueId === 'algeria';
 
   // Gate 1: Opponent Scoring Ceiling (< 1.80 Goals/Game)
   const homeScoringRate = Number.isFinite(Number(raw.gfPerGameH)) ? Number(raw.gfPerGameH) : quant.lambdaH;
@@ -1100,7 +1115,11 @@ export function buildAnalyzedSystemMatch(raw) {
     gate1OppCeiling && gate2CombinedUnder240 && gate3Parity && gate4LeagueOnly;
 
   let htFtDraw = null;
-  if (htFtClubsMatched.length > 0 || (allFourGatesPassed && drawModel.probHtOrFtDrawPct >= 57.0)) {
+  if (
+    isAlgeriaRestricted ||
+    htFtClubsMatched.length > 0 ||
+    (allFourGatesPassed && drawModel.probHtOrFtDrawPct >= 57.0)
+  ) {
     const failedGates = [];
     if (!gate1OppCeiling) failedGates.push(`G1 Opp Scoring (${maxScoringRate} ≥ 1.80)`);
     if (!gate2CombinedUnder240) failedGates.push(`G2 Combined xG (${combinedGoalAvg} ≥ 2.40)`);
@@ -1122,17 +1141,22 @@ export function buildAnalyzedSystemMatch(raw) {
       : 0;
 
     const statusLabel = allFourGatesPassed
-      ? htFtClubsMatched.length > 0
+      ? isAlgeriaRestricted
+        ? '🇩🇿 ALGERIA LIGUE 1 · ALL 4 GATES ✓'
+        : htFtClubsMatched.length > 0
         ? 'ANCHOR CLUB · ALL 4 GATES ✓'
         : 'ORGANIC 4/4 GATES PARITY ✓'
+      : isAlgeriaRestricted
+      ? `🇩🇿 ALGERIA · SKIP (${failedGates.length} GATE FAIL)`
       : `SKIP · FAILED ${failedGates.length} GATE${failedGates.length === 1 ? '' : 'S'}`;
 
     const executionTip = allFourGatesPassed
-      ? `Passes all 4 Gates! Betwinner → "1st Half or Match Result — X" (Target ≥ @${drawModel.targetOddHtOrFtDraw.toFixed(2)}) vs Plain "1H Draw" (≥ @${drawModel.targetOdd1HDraw.toFixed(2)}). Max 1–2 legs, Quarter-Kelly ≤ 3%.`
-      : `Strict 4-Gate Skip (${failedGates.join(' · ')}) — do NOT stake pre-match when any gate fails.`;
+      ? `Passes all 4 Gates! Football.com / Betwinner → "1st Half or Match Result — X" (Target ≥ @${drawModel.targetOddHtOrFtDraw.toFixed(2)}) vs Plain "1H Draw" (≥ @${drawModel.targetOdd1HDraw.toFixed(2)}). Max 1–2 legs, Quarter-Kelly ≤ 3%.`
+      : `Strict 4-Gate Skip (${failedGates.join(' · ')}) — do NOT stake pre-match when any gate fails.${isAlgeriaRestricted ? ' (No 1X/X2 tips for Algeria Ligue 1.)' : ''}`;
 
     htFtDraw = {
       qualified: true,
+      isAlgeriaRestricted,
       isAnchorClub: htFtClubsMatched.length > 0,
       matchedClubs: htFtClubsMatched,
       hasTier1HtClub,
@@ -1285,6 +1309,7 @@ export function evaluateMarketOutcome(pick, scoreStr) {
   if (pick === '1X') return h >= a ? 'WON' : 'LOST';
   if (pick === 'X2') return a >= h ? 'WON' : 'LOST';
   if (pick === 'Over 1.5 Goals') return h + a >= 2 ? 'WON' : 'LOST';
+  if (pick === '1st Half or Match Result — X') return h === a ? 'WON' : 'LOST';
   return 'WON';
 }
 
@@ -1329,7 +1354,14 @@ export function analyzeGlobalOdds({ league, match, o1, ox, o2, openFav, context 
       : 0;
 
   const leagueId = detectLeagueId(league, match);
-  const standardTip = leagueId === 'denmark2' ? 'Over 1.5 Goals' : s2 < s1 ? 'X2' : '1X';
+  const standardTip =
+    leagueId === 'denmark2'
+      ? 'Over 1.5 Goals'
+      : leagueId === 'algeria'
+      ? '1st Half or Match Result — X'
+      : s2 < s1
+      ? 'X2'
+      : '1X';
 
   const flags = [];
   if (overround > 108.0) flags.push(`High Bookmaker Juice (${overround}% > 108% threshold)`);

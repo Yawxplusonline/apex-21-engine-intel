@@ -36,8 +36,8 @@ export function buildUnifiedSniperTips({
   const ingest = (m, isToday) => {
     const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
 
-    // 1. Core System Tip (1X / X2 / Denmark O1.5)
-    if (m.tipSupport) {
+    // 1. Core System Tip (1X / X2 / Denmark O1.5 — Algeria Ligue 1 strictly excluded & routed to HT/FT Draw only!)
+    if (m.tipSupport && m.league !== 'algeria') {
       items.push({
         key: `core::${m.id}`,
         category: 'CORE',
@@ -175,13 +175,17 @@ export function buildUnifiedSniperTips({
       });
     }
 
-    // 5. HT / FT Draw Engine (1st Half Result OR Match Result — X · 4-Gate Filter)
+    // 5. HT / FT Draw Engine (1st Half Result OR Match Result — X · 4-Gate Filter · Strict home for Algeria Ligue 1)
     if (m.htFtDraw?.qualified) {
       const d = m.htFtDraw;
       items.push({
         key: `htft::${m.id}`,
         category: 'HT_FT_DRAW',
-        categoryLabel: d.isAnchorClub ? 'HT/FT Anchor' : 'HT/FT Draw',
+        categoryLabel: d.isAlgeriaRestricted
+          ? '🇩🇿 Algeria HT/FT'
+          : d.isAnchorClub
+          ? 'HT/FT Anchor'
+          : 'HT/FT Draw',
         footballComPath: 'Football.com → Halves / Combo → 1st Half or Match Result (X)',
         match: m,
         isToday,
