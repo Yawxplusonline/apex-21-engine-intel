@@ -1,7 +1,7 @@
 export const STORAGE_KEYS = {
-  HISTORY: 'apex_21engine_history_v22',
-  ACTIVE_SLATE: 'apex_21engine_active_slate_v22',
-  TOMORROW_SLATE: 'apex_21engine_tomorrow_slate_v8',
+  HISTORY: 'apex_21engine_history_v23',
+  ACTIVE_SLATE: 'apex_21engine_active_slate_v23',
+  TOMORROW_SLATE: 'apex_21engine_tomorrow_slate_v9',
 };
 
 export const LEAGUES = [

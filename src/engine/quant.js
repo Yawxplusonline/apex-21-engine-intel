@@ -43,6 +43,9 @@ const LEAGUE_GOAL_BASELINES = {
 
 export function computeDixonColesModel({
   leagueId,
+  o1 = 2.1,
+  ox = 3.1,
+  o2 = 3.5,
   ppgH = 1.6,
   ppgA = 1.25,
   gfPerGameH = null,
@@ -58,7 +61,17 @@ export function computeDixonColesModel({
   const base = LEAGUE_GOAL_BASELINES[leagueId] || { avgGoals: 1.22, homeAdv: 1.12, rho: -0.06 };
   const lgAvg = base.avgGoals;
 
-  // Estimate attack & defense strength relative to league average
+  // 1. Market-Implied Strength Prior (eliminates cross-division cup hallucinations like 2nd-tier Hertha vs Bayern)
+  const invSum = 1 / o1 + 1 / ox + 1 / o2;
+  const mktP1 = (1 / o1) / invSum;
+  const mktP2 = (1 / o2) / invSum;
+  // Market dominance delta in [-1, +1]
+  const mktDelta = Math.max(-0.88, Math.min(0.88, mktP1 - mktP2));
+  const mktTotalGoals = lgAvg * 2.08;
+  const mktLambdaH = Math.max(0.32, mktTotalGoals * (0.52 + mktDelta * 0.42));
+  const mktLambdaA = Math.max(0.28, mktTotalGoals * (0.48 - mktDelta * 0.42));
+
+  // 2. Observed Fundamental Attack/Defense Strength (Standings + Last-5 Form)
   let attH;
   let defH;
   let attA;
@@ -74,7 +87,6 @@ export function computeDixonColesModel({
     gfPerGameA >= 0
   ) {
     hasRealGoalRates = true;
-    // Shrinkage toward league mean (70% observed, 30% league baseline) to avoid small-sample overfitting
     const regGfH = 0.7 * gfPerGameH + 0.3 * lgAvg;
     const regGaH = 0.7 * gaPerGameH + 0.3 * lgAvg;
     const regGfA = 0.7 * gfPerGameA + 0.3 * lgAvg;
@@ -85,7 +97,6 @@ export function computeDixonColesModel({
     attA = Math.max(0.45, Math.min(2.35, regGfA / lgAvg));
     defA = Math.max(0.45, Math.min(2.1, regGaA / lgAvg));
   } else {
-    // Derive strength from PPG & xG differential when full GF/GA splits aren't published
     const safePpgH = Math.max(0.3, Math.min(3.0, Number(ppgH) || 1.5));
     const safePpgA = Math.max(0.3, Math.min(3.0, Number(ppgA) || 1.2));
     const xgBoost = Math.max(-0.4, Math.min(0.4, (Number(xgDiffH) || 0) * 0.14));
@@ -96,8 +107,15 @@ export function computeDixonColesModel({
     defA = Math.max(0.55, Math.min(1.9, 1.40 - (safePpgA / 3.0) * 0.58 + xgBoost * 0.4));
   }
 
-  let lambdaH = lgAvg * attH * defA * base.homeAdv;
-  let lambdaA = lgAvg * attA * defH * (bothVerified ? 0.94 : 1.0);
+  const statLambdaH = lgAvg * attH * defA * base.homeAdv;
+  const statLambdaA = lgAvg * attA * defH * (bothVerified ? 0.94 : 1.0);
+
+  // 3. Bayesian Shrinkage Blend: 72% Market Prior + 28% Fundamental Stats (80/20 on cross-tier Cup ties)
+  const marketWeight = context === 'CUP_VARIANCE' ? 0.84 : hasRealGoalRates ? 0.68 : 0.74;
+  const statWeight = 1 - marketWeight;
+
+  let lambdaH = marketWeight * mktLambdaH + statWeight * statLambdaH;
+  let lambdaA = marketWeight * mktLambdaA + statWeight * statLambdaA;
 
   // Rest / Turnaround fatigue adjustments (Engine 13)
   if (Number.isFinite(restHoursH) && restHoursH < 64) {

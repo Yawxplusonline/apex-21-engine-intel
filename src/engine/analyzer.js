@@ -158,9 +158,12 @@ export function buildAnalyzedSystemMatch(raw) {
   const restHoursH = Number.isFinite(Number(raw.restHoursHome)) ? Number(raw.restHoursHome) : null;
   const restHoursA = Number.isFinite(Number(raw.restHoursAway)) ? Number(raw.restHoursAway) : null;
 
-  // 1. Run Independent Dixon-Coles Bivariate Poisson Goal Model
+  // 1. Run Bayesian Market-Anchored Dixon-Coles Bivariate Poisson Goal Model
   const quant = computeDixonColesModel({
     leagueId,
+    o1,
+    ox,
+    o2,
     ppgH,
     ppgA,
     gfPerGameH: Number.isFinite(Number(raw.gfPerGameH)) ? Number(raw.gfPerGameH) : null,
