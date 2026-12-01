@@ -1,7 +1,7 @@
 export const STORAGE_KEYS = {
-  HISTORY: 'apex_21engine_history_v27',
-  ACTIVE_SLATE: 'apex_21engine_active_slate_v27',
-  TOMORROW_SLATE: 'apex_21engine_tomorrow_slate_v13',
+  HISTORY: 'apex_21engine_history_v28',
+  ACTIVE_SLATE: 'apex_21engine_active_slate_v28',
+  TOMORROW_SLATE: 'apex_21engine_tomorrow_slate_v14',
 };
 
 export const LEAGUES = [
@@ -98,6 +98,21 @@ export const OVER_05_STEPDOWN_CLUBS = [
   { name: 'Hearts', pattern: /\bhearts\b|heart of midlothian/i, league: 'Scottish Premiership', sourceRate: '100% O1.5 (14/14)', targetMarket: 'Over 0.5 Goals' },
   { name: 'RC Strasbourg', pattern: /strasbourg/i, league: 'Ligue 1', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
   { name: 'Le Mans', pattern: /le mans/i, league: 'Ligue 2', sourceRate: '100% O1.5', targetMarket: 'Over 0.5 Goals' },
+];
+
+// 2nd-Half Highest Scoring Half (2H > 1H) Verified 11 Anchor Clubs (Exeter City excluded)
+export const SECOND_HALF_HIGHEST_CLUBS = [
+  { name: 'Gamba Osaka', pattern: /gamba osaka/i, league: 'J1 League (Japan)', record: '16/16 (100%)', tier: 'CORE_100', tieRisk: 'LOW' },
+  { name: 'Milton Keynes Dons', pattern: /milton keynes|mk dons/i, league: 'League Two (England)', record: '16/16 (100%)', tier: 'CORE_100', tieRisk: 'HIGH' },
+  { name: 'Oud-Heverlee Leuven', pattern: /leuven|oh leuven/i, league: 'Pro League (Belgium)', record: '14/14 (100%)', tier: 'CORE_100', tieRisk: 'MODERATE' },
+  { name: 'Benfica', pattern: /benfica/i, league: 'Primeira Liga (Portugal)', record: '12/12 (100%)', tier: 'CORE_100', tieRisk: 'LOW' },
+  { name: 'Monaco', pattern: /\bmonaco\b|as monaco/i, league: 'Ligue 1 (France)', record: '12/12 (100%)', tier: 'CORE_100', tieRisk: 'LOW' },
+  { name: 'Union Berlin', pattern: /union berlin/i, league: 'Bundesliga (Germany)', record: '11/11 (100%)', tier: 'CORE_100', tieRisk: 'MODERATE' },
+  { name: 'St. Pauli', pattern: /st\.?\s*pauli/i, league: 'Bundesliga (Germany)', record: 'High 2H Split', tier: 'ANCHOR', tieRisk: 'MODERATE' },
+  { name: 'Tottenham', pattern: /tottenham/i, league: 'Premier League (England)', record: 'High 2H Split', tier: 'ANCHOR', tieRisk: 'LOW' },
+  { name: 'Nantes', pattern: /\bnantes\b/i, league: 'Ligue 1 (France)', record: 'High 2H Split', tier: 'ANCHOR', tieRisk: 'MODERATE' },
+  { name: 'Vissel Kobe', pattern: /vissel kobe/i, league: 'J1 League (Japan)', record: 'High 2H Split', tier: 'ANCHOR', tieRisk: 'LOW' },
+  { name: 'Sevilla', pattern: /sevilla/i, league: 'La Liga (Spain)', record: 'High 2H Split', tier: 'ANCHOR', tieRisk: 'MODERATE' },
 ];
 
 export const FEATURED_TARGET_TEAMS = [

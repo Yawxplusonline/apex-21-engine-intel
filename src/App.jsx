@@ -35,6 +35,7 @@ import { GreenLightSniperPanel } from './components/GreenLightSniperPanel.jsx';
 import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
 import { FiveMinuteIntervalSection } from './components/FiveMinuteIntervalSection.jsx';
 import { GoalStepDownSection } from './components/GoalStepDownSection.jsx';
+import { SecondHalfTerminalSection } from './components/SecondHalfTerminalSection.jsx';
 import { GlobalLosingOddsSection } from './components/GlobalLosingOddsSection.jsx';
 import { HistoryLedgerSection } from './components/HistoryLedgerSection.jsx';
 import { AuditModal, ScannerModal } from './components/Modals.jsx';
@@ -48,6 +49,7 @@ const NAV_LINKS = [
   { href: '#tomorrows-games-section', label: 'Tomorrow' },
   { href: '#five-minute-interval-section', label: '5-Min Interval' },
   { href: '#goal-stepdown-section', label: 'Goal Step-Down' },
+  { href: '#second-half-section', label: '2nd Half > 1st Half' },
   { href: '#footballcom-global-losing-odds', label: 'Trap Radar' },
   { href: '#ledger-section', label: 'Win/Loss Ledger' },
 ];
@@ -1007,6 +1009,14 @@ export default function App() {
 
         {/* Goal-Safety Step-Down Terminal (O2.5 -> O1.5 & O1.5 -> O0.5) */}
         <GoalStepDownSection
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          nowMs={nowMs}
+          onInspect={setAuditMatch}
+        />
+
+        {/* 2nd-Half Highest Scoring Terminal (2H > 1H & Live 0-0 HT Pivot) */}
+        <SecondHalfTerminalSection
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}

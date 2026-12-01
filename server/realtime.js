@@ -34,6 +34,9 @@ const VERIFIED_TARGET_PATTERNS = [
   'vaduz', 'liefering', 'augsburg', 'al sadd', 'maccabi haifa', 'petah tikva',
   'viking', 'kongsvinger', 'hoffenheim', 'fiorentina', 'sassuolo', 'torino',
   'brentford', 'brighton', 'hearts', 'heart of midlothian', 'strasbourg', 'le mans',
+  // 2nd-Half Highest Scoring (2H > 1H) Verified 11 Anchor Clubs (Exeter City excluded)
+  'gamba osaka', 'milton keynes', 'mk dons', 'leuven', 'oh leuven', 'monaco',
+  'union berlin', 'st. pauli', 'st pauli', 'nantes', 'vissel kobe', 'sevilla',
   // African, South American & Asian Verified Clubs
   'al ahly', 'mamelodi sundowns', 'esperance tunis', 'rs berkane', 'pyramids',
   'orlando pirates', 'far rabat', 'raja casablanca', 'wydad', 'usm alger',

@@ -5,6 +5,7 @@ import {
   LEAGUES,
   OVER_05_STEPDOWN_CLUBS,
   OVER_15_STEPDOWN_CLUBS,
+  SECOND_HALF_HIGHEST_CLUBS,
   SLOW_START_LEAGUE_IDS,
   TEAM_ALIASES,
   TEAM_ONLY_TARGETS,
@@ -12,6 +13,7 @@ import {
 import {
   computeDixonColesModel,
   computeExpectedValue,
+  computeHalfSplitModel,
   computeQuarterKellyStake,
 } from './quant.js';
 
@@ -753,6 +755,57 @@ export function buildAnalyzedSystemMatch(raw) {
 
   const streakInfo = streakClubsMatched.length > 0 ? streakClubsMatched : null;
 
+  // 6. Highest Scoring Half: 2nd Half (2H > 1H) Engine — Strict 11 Anchor Clubs + 4-Gate Formula
+  const shClubsMatched = SECOND_HALF_HIGHEST_CLUBS.filter(
+    (c) => c.pattern.test(homeTeam) || c.pattern.test(awayTeam)
+  );
+  let secondHalfHighest = null;
+  if (shClubsMatched.length > 0) {
+    const isCore100 = shClubsMatched.some((c) => c.tier === 'CORE_100');
+    const halfModel = computeHalfSplitModel(quant.totalXg, true, isCore100);
+    const gate1Anchor = true;
+    const gate2FirstHalfCeiling = halfModel.lambda1H < 1.1;
+    const gate3SecondHalfFloor = halfModel.prob2HOver05Pct >= 80.0;
+    const strictGate3 = halfModel.prob2HOver05Pct >= 85.0;
+    const isHalftimeZeroZero =
+      Boolean(raw.isLive) &&
+      /ht|half/i.test(String(raw.liveClock || '')) &&
+      /0\s*[-:]\s*0/.test(String(raw.liveScore || ''));
+    const highTieRisk = shClubsMatched.some((c) => c.tieRisk === 'HIGH') || halfModel.probEqualPct >= 26.5;
+
+    let statusLabel = 'MONITOR · LIVE 0-0 HT PIVOT';
+    let executionTip = `Watch 1H tempo: if 0–0 at Halftime, compare Betwinner live 2H Over 0.5 vs Highest Scoring Half (2H) and take whichever pays higher.`;
+    if (isHalftimeZeroZero) {
+      statusLabel = '⚡ LIVE 0-0 HT PIVOT ACTIVE!';
+      executionTip = `HALFTIME 0–0 DETECTED! Compare Betwinner live 2H Over 0.5 Goals vs Highest Scoring Half: 2nd Half right now (mathematically identical) and take the higher odd!`;
+    } else if (gate2FirstHalfCeiling && strictGate3 && !highTieRisk) {
+      statusLabel = 'PRE-MATCH QUALIFIED (ALL GATES ✓)';
+      executionTip = `Passes 1H Ceiling (λ_1H ${halfModel.lambda1H} < 1.10) & 2H Floor (${halfModel.prob2HOver05Pct}% ≥ 85%). Target Highest Scoring Half: 2nd Half @ ≥ ${Number((halfModel.fairOdd2HHigher * 1.03).toFixed(2))}.`;
+    } else if (!gate2FirstHalfCeiling) {
+      statusLabel = '1H BLOWOUT CAUTION (λ_1H ≥ 1.10)';
+      executionTip = `1st-Half expected goals (${halfModel.lambda1H}) exceed 1.10 ceiling — skip pre-match to avoid 2–3 goal 1H blowout; only enter live if 0–0 at HT.`;
+    } else if (!strictGate3 || highTieRisk) {
+      statusLabel = 'EQUAL / TIE (X) TRAP WATCH';
+      executionTip = `Elevated Equal/Tie risk (${halfModel.probEqualPct}% tie prob · 2H O0.5 ${halfModel.prob2HOver05Pct}%). Wait for 0–0 HT pivot or verify ≥ ${Number((halfModel.fairOdd2HHigher * 1.04).toFixed(2))} value.`;
+    }
+
+    secondHalfHighest = {
+      qualified: true,
+      matchedClubs: shClubsMatched,
+      isCore100,
+      ...halfModel,
+      gate1Anchor,
+      gate2FirstHalfCeiling,
+      gate3SecondHalfFloor,
+      strictGate3,
+      highTieRisk,
+      isHalftimeZeroZero,
+      targetOdd2HHigher: Number((halfModel.fairOdd2HHigher * 1.03).toFixed(2)),
+      statusLabel,
+      executionTip,
+    };
+  }
+
   const passCount = engines.filter((e) => e.vote === 'PASS').length;
   const neutralCount = engines.filter((e) => e.vote === 'NEUTRAL').length;
   const failCount = engines.filter((e) => e.vote === 'FAIL').length;
@@ -818,6 +871,7 @@ export function buildAnalyzedSystemMatch(raw) {
     tipSupport,
     goalStepDown,
     streakInfo,
+    secondHalfHighest,
     isSlowStart,
     hasVerifiedIntervalStats,
     earlyGoalPctHome: earlyH,

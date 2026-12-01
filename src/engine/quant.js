@@ -296,3 +296,46 @@ export function computeBrierScore(entries = []) {
   }, 0);
   return Number((sumSq / valid.length).toFixed(4));
 }
+
+// Bivariate Poisson Half-Split Model for "Highest Scoring Half: 2nd Half (2H > 1H)"
+export function computeHalfSplitModel(totalXg, hasAnchorClub = false, isCore100 = false) {
+  const total = Math.max(1.2, Math.min(4.8, Number(totalXg) || 2.4));
+  // Standard football sees ~43% goals in 1H / 57% in 2H; slow-1H / strong-2H anchor clubs shift to ~37-39% 1H / 61-63% 2H
+  const share1H = isCore100 ? 0.365 : hasAnchorClub ? 0.385 : 0.43;
+  const lambda1H = Number((total * share1H).toFixed(2));
+  const lambda2H = Number((total * (1 - share1H)).toFixed(2));
+
+  let p2HHigher = 0;
+  let pEqual = 0;
+  let p1HHigher = 0;
+
+  for (let g1 = 0; g1 <= 7; g1++) {
+    const pg1 = poissonPmf(g1, lambda1H);
+    for (let g2 = 0; g2 <= 7; g2++) {
+      const p = pg1 * poissonPmf(g2, lambda2H);
+      if (g2 > g1) p2HHigher += p;
+      else if (g2 === g1) pEqual += p;
+      else p1HHigher += p;
+    }
+  }
+
+  const norm = p2HHigher + pEqual + p1HHigher || 1;
+  p2HHigher /= norm;
+  pEqual /= norm;
+  p1HHigher /= norm;
+
+  const p2HOver05 = 1 - Math.exp(-lambda2H);
+  const p1HUnder05 = Math.exp(-lambda1H);
+
+  return {
+    lambda1H,
+    lambda2H,
+    prob2HHigherPct: Number((p2HHigher * 100).toFixed(1)),
+    probEqualPct: Number((pEqual * 100).toFixed(1)),
+    prob1HHigherPct: Number((p1HHigher * 100).toFixed(1)),
+    prob2HOver05Pct: Number((p2HOver05 * 100).toFixed(1)),
+    prob1HUnder05Pct: Number((p1HUnder05 * 100).toFixed(1)),
+    fairOdd2HHigher: Number((1 / Math.max(0.05, p2HHigher)).toFixed(2)),
+    fairOdd2HOver05: Number((1 / Math.max(0.05, p2HOver05)).toFixed(2)),
+  };
+}

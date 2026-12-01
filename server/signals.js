@@ -51,6 +51,17 @@ const CLUB_ATLAS = [
   { match: /frankfurt/i, city: 'Frankfurt', lat: 50.0686, lon: 8.6454, venue: 'Deutsche Bank Park', surface: 'Hybrid Grass', capacity: 58000, avgFillPct: 98, homeUnbeatenPct: 82, benchTier: 'SOLID', benchScore: 7.8, setPieceShare: 0.31 },
   { match: /atl[eé]tico madrid/i, city: 'Madrid', lat: 40.4362, lon: -3.5995, venue: 'Riyadh Air Metropolitano', surface: 'Hybrid Grass', capacity: 70460, avgFillPct: 94, homeUnbeatenPct: 90, benchTier: 'ELITE', benchScore: 8.8, setPieceShare: 0.34 },
   { match: /real sociedad/i, city: 'San Sebastián', lat: 43.3014, lon: -1.9736, venue: 'Reale Arena', surface: 'Natural Grass', capacity: 39500, avgFillPct: 86, homeUnbeatenPct: 76, benchTier: 'SOLID', benchScore: 7.6, setPieceShare: 0.30 },
+  { match: /milton keynes|mk dons/i, city: 'Milton Keynes', lat: 52.0096, lon: -0.7335, venue: 'Stadium MK', surface: 'Natural Grass', capacity: 30500, avgFillPct: 32, homeUnbeatenPct: 74, benchTier: 'SOLID', benchScore: 6.8, setPieceShare: 0.31 },
+  { match: /bradford/i, city: 'Bradford', lat: 53.8042, lon: -1.7590, venue: 'University of Bradford Stadium', surface: 'Natural Grass', capacity: 25136, avgFillPct: 72, homeUnbeatenPct: 77, benchTier: 'SOLID', benchScore: 6.7, setPieceShare: 0.32 },
+  { match: /gamba osaka/i, city: 'Suita', lat: 34.8027, lon: 135.5382, venue: 'Panasonic Stadium Suita', surface: 'Natural Grass', capacity: 39694, avgFillPct: 78, homeUnbeatenPct: 80, benchTier: 'SOLID', benchScore: 7.4, setPieceShare: 0.30 },
+  { match: /vissel kobe/i, city: 'Kobe', lat: 34.6567, lon: 135.1695, venue: 'Noevir Stadium Kobe', surface: 'Natural Grass', capacity: 28996, avgFillPct: 79, homeUnbeatenPct: 84, benchTier: 'STRONG', benchScore: 7.8, setPieceShare: 0.32 },
+  { match: /leuven/i, city: 'Leuven', lat: 50.8669, lon: 4.6947, venue: 'Den Dreef', surface: 'Natural Grass', capacity: 10020, avgFillPct: 76, homeUnbeatenPct: 74, benchTier: 'AVERAGE', benchScore: 6.6, setPieceShare: 0.30 },
+  { match: /\bmonaco\b/i, city: 'Monaco', lat: 43.7276, lon: 7.4156, venue: 'Stade Louis II', surface: 'Natural Grass', capacity: 18523, avgFillPct: 68, homeUnbeatenPct: 84, benchTier: 'STRONG', benchScore: 8.2, setPieceShare: 0.31 },
+  { match: /union berlin/i, city: 'Berlin', lat: 52.4573, lon: 13.5681, venue: 'Stadion An der Alten Försterei', surface: 'Natural Grass', capacity: 22012, avgFillPct: 100, homeUnbeatenPct: 80, benchTier: 'SOLID', benchScore: 7.3, setPieceShare: 0.35 },
+  { match: /st\.?\s*pauli/i, city: 'Hamburg', lat: 53.5545, lon: 9.9677, venue: 'Millerntor-Stadion', surface: 'Natural Grass', capacity: 29546, avgFillPct: 100, homeUnbeatenPct: 75, benchTier: 'AVERAGE', benchScore: 6.7, setPieceShare: 0.31 },
+  { match: /tottenham/i, city: 'London', lat: 51.6042, lon: -0.0662, venue: 'Tottenham Hotspur Stadium', surface: 'Hybrid Grass', capacity: 62850, avgFillPct: 98, homeUnbeatenPct: 81, benchTier: 'STRONG', benchScore: 8.3, setPieceShare: 0.31 },
+  { match: /\bnantes\b/i, city: 'Nantes', lat: 47.2560, lon: -1.5247, venue: 'Stade de la Beaujoire', surface: 'Hybrid Grass', capacity: 35322, avgFillPct: 86, homeUnbeatenPct: 71, benchTier: 'AVERAGE', benchScore: 6.7, setPieceShare: 0.30 },
+  { match: /sevilla/i, city: 'Seville', lat: 37.3840, lon: -5.9707, venue: 'Estadio Ramón Sánchez-Pizjuán', surface: 'Natural Grass', capacity: 43883, avgFillPct: 88, homeUnbeatenPct: 78, benchTier: 'SOLID', benchScore: 7.4, setPieceShare: 0.31 },
 ];
 
 // League-level Referee & Climate Fallbacks when specific official isn't announced yet
