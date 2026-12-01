@@ -483,6 +483,80 @@ async function fetchEspnForDate(dateInfo, standingsMap, pinnacleMap) {
   return combined;
 }
 
+// --- Live 5–20 Minute Timestamped Odds Velocity Ring Buffer (Engine 5 Steam Forensics) ---
+const oddsHistoryMap = new Map();
+
+function attachSteamTelemetry(fixtures, isoDate, nowMs) {
+  return fixtures.map((m) => {
+    const o1 = Number(m.o1);
+    const ox = Number(m.ox);
+    const o2 = Number(m.o2);
+    if (!Number.isFinite(o1) || !Number.isFinite(o2) || o1 <= 1 || o2 <= 1) return m;
+
+    const key = normalizeMatchKey(m.match, m.isoDate || isoDate);
+    let hist = oddsHistoryMap.get(key);
+    if (!hist) {
+      hist = {
+        openO1: o1,
+        openOx: Number.isFinite(ox) ? ox : 3.2,
+        openO2: o2,
+        ticks: [],
+      };
+      oddsHistoryMap.set(key, hist);
+    }
+
+    const lastTick = hist.ticks[hist.ticks.length - 1];
+    if (!lastTick || nowMs - lastTick.ts >= 25000 || lastTick.o1 !== o1 || lastTick.o2 !== o2) {
+      hist.ticks.push({ ts: nowMs, o1, ox: Number.isFinite(ox) ? ox : 3.2, o2 });
+      if (hist.ticks.length > 48) hist.ticks.shift();
+    }
+
+    // Evaluate favored side velocity over the last 20 minutes
+    const favIsHome = o1 <= o2;
+    const curFav = favIsHome ? o1 : o2;
+    const openFav = favIsHome ? hist.openO1 : hist.openO2;
+
+    const cutoff20m = nowMs - 20 * 60000;
+    const ref20m = hist.ticks.find((t) => t.ts >= cutoff20m) || hist.ticks[0];
+    const refFav20m = favIsHome ? ref20m.o1 : ref20m.o2;
+    const velocity20mDropPct = Number((((refFav20m - curFav) / Math.max(1.01, refFav20m)) * 100).toFixed(1));
+    const velocityWindowMin = Math.max(1, Math.round((nowMs - ref20m.ts) / 60000));
+    const sessionFavDropPct = Number((((openFav - curFav) / Math.max(1.01, openFav)) * 100).toFixed(1));
+
+    // Detect abrupt single-interval bookmaker lock-and-reopen jumps (>= 7.5% within <= 5 mins)
+    let marketLockedDetected = false;
+    for (let i = Math.max(1, hist.ticks.length - 10); i < hist.ticks.length; i++) {
+      const prevT = hist.ticks[i - 1];
+      const currT = hist.ticks[i];
+      if (currT.ts - prevT.ts <= 5 * 60000) {
+        const pF = favIsHome ? prevT.o1 : prevT.o2;
+        const cF = favIsHome ? currT.o1 : currT.o2;
+        const jumpPct = ((pF - cF) / Math.max(1.01, pF)) * 100;
+        if (jumpPct >= 7.5) {
+          marketLockedDetected = true;
+          break;
+        }
+      }
+    }
+
+    return {
+      ...m,
+      steamTelemetry: {
+        openO1: hist.openO1,
+        openOx: hist.openOx,
+        openO2: hist.openO2,
+        favSide: favIsHome ? 'HOME' : 'AWAY',
+        sessionFavDropPct,
+        velocity20mDropPct,
+        velocityWindowMin,
+        tickCount: hist.ticks.length,
+        marketLockedDetected,
+        updatedAt: new Date(nowMs).toISOString(),
+      },
+    };
+  });
+}
+
 export async function fetchRealtimeSnapshot(nowMs = Date.now()) {
   const todayInfo = getUtcDateParts(0, nowMs);
   const tomorrowInfo = getUtcDateParts(1, nowMs);
@@ -536,14 +610,17 @@ export async function fetchRealtimeSnapshot(nowMs = Date.now()) {
     Promise.all(rawTomorrow.slice(0, 14).map((m) => enrichMatchWithAllSignals(m))),
   ]);
 
+  const todayWithVelocity = attachSteamTelemetry([...enrichedToday, ...rawToday.slice(14)], todayInfo.isoDate, nowMs);
+  const tomorrowWithVelocity = attachSteamTelemetry([...enrichedTomorrow, ...rawTomorrow.slice(14)], tomorrowInfo.isoDate, nowMs);
+
   return {
     syncCount: 1,
     lastSyncUtc: new Date(nowMs).toISOString(),
     status: 'LIVE',
     todayIso: todayInfo.isoDate,
     tomorrowIso: tomorrowInfo.isoDate,
-    todayLiveFixtures: [...enrichedToday, ...rawToday.slice(14)],
-    tomorrowLiveFixtures: [...enrichedTomorrow, ...rawTomorrow.slice(14)],
+    todayLiveFixtures: todayWithVelocity,
+    tomorrowLiveFixtures: tomorrowWithVelocity,
     feeds: {
       espn: 'ONLINE',
       standings: standingsMap.size > 0 ? `${standingsMap.size} CLUBS` : 'SYNCING',

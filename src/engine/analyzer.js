@@ -136,6 +136,159 @@ export function computeShannonEntropy(o1, ox, o2) {
   return { bits: Number(h.toFixed(3)), normalizedPct: normalized, probs };
 }
 
+const PUBLIC_GIANT_RE =
+  /real madrid|barcelona|arsenal|manchester city|man city|liverpool|bayern|paris saint[- ]germain|\bpsg\b|inter( milan|nazionale)?\b|juventus|chelsea|al[- ]?hilal|manchester united|ac milan/i;
+
+/**
+ * Classifies an odds movement into:
+ * - CRASHED_BOTTOM (≥20% ML / ≥12% DC drop — DO NOT CHASE BOTTOM)
+ * - RLM_TRAP (reverse line drift / fake steam bounce)
+ * - SMART_MONEY (fast 5–20m velocity, lower/system league, 60–90m leak window, or market lock)
+ * - PUBLIC_HYPE (slow multi-hour drift on famous club or <15m weekend accumulator noise)
+ * - NORMAL_FLOW (balanced liquidity)
+ */
+export function classifySteamForensics({
+  openOdd,
+  liveOdd,
+  dropMinutes = 120,
+  matchName = '',
+  leagueId = '',
+  minsToKo = null,
+  isDoubleChance = true,
+  marketLocked = false,
+  hasE3News = false,
+  hasE8Turmoil = false,
+  evPct = 0,
+  oppDcLabel = null,
+  oppDcEvPct = null,
+}) {
+  const o = safeOdd(openOdd, 1.5);
+  const c = safeOdd(liveOdd, 1.5);
+  const totalDropPct = Number((((o - c) / o) * 100).toFixed(1));
+  const bottomThreshold = isDoubleChance ? 12.0 : 20.0;
+  const isCrashedBottom = totalDropPct >= bottomThreshold;
+  const isPublicGiant = PUBLIC_GIANT_RE.test(matchName);
+  const isLowerOrSystemLeague = leagueId && leagueId !== 'verified';
+
+  const fastDrop = Number(dropMinutes) <= 25;
+  const leakWindow = minsToKo !== null && minsToKo >= 45 && minsToKo <= 105;
+  const earlyMorningWindow = minsToKo !== null && minsToKo >= 300;
+  const lateAccaRush = minsToKo !== null && minsToKo >= 0 && minsToKo <= 20;
+
+  let smartScore = 0;
+  const smartClues = [];
+  const publicClues = [];
+
+  if (fastDrop && totalDropPct >= 3.0) {
+    smartScore += 2;
+    smartClues.push(`Rapid drop (${dropMinutes}m velocity)`);
+  } else if (totalDropPct >= 2.5) {
+    publicClues.push(`Gradual drift (${dropMinutes}m+)`);
+  }
+
+  if (isLowerOrSystemLeague) {
+    smartScore += 1;
+    smartClues.push('Mid/lower-tier system league (low casual hype)');
+  } else if (isPublicGiant) {
+    publicClues.push('High-profile club (heavy casual public action)');
+  }
+
+  if (leakWindow) {
+    smartScore += 2;
+    smartClues.push(`60–90m pre-KO team-sheet leak window (T-${minsToKo}m)`);
+  } else if (earlyMorningWindow) {
+    smartScore += 1;
+    smartClues.push('Early limit opening window');
+  } else if (lateAccaRush && !marketLocked) {
+    publicClues.push(`Last-15m public accumulator window (T-${minsToKo}m)`);
+  }
+
+  if (marketLocked) {
+    smartScore += 2;
+    smartClues.push('Market lock-and-reopen jump detected');
+  }
+  if (hasE3News) {
+    smartScore += 2;
+    smartClues.push('E3 Spine/Injury RSS alert active');
+  }
+  if (hasE8Turmoil) {
+    smartScore += 2;
+    smartClues.push('E8 Off-Pitch/Wage turmoil RSS alert active');
+  }
+
+  let code = 'NORMAL_FLOW';
+  let badge = 'NORMAL LIQUIDITY FLOW';
+  let tone = 'slate';
+  let causeGuess = 'Balanced two-way bookmaker liquidity with no abnormal syndicate plunge.';
+  let actionAdvice = 'Evaluate strictly on Dixon-Coles EV % and Green-Light Sniper target odd.';
+  let contrarianHint = null;
+
+  if (isCrashedBottom) {
+    code = 'CRASHED_BOTTOM';
+    badge = `🛑 CRASHED BOTTOM (−${totalDropPct}% · DO NOT CHASE)`;
+    tone = 'rose';
+    causeGuess =
+      hasE3News || hasE8Turmoil
+        ? 'Confirmed behind-the-scenes team news/turmoil already fully priced into the market.'
+        : fastDrop || marketLocked
+        ? 'Violent syndicate plunge (likely lineup leak, heavy rotation, or opening line error) — value is now exhausted.'
+        : 'Massive sustained drop (≥20% ML / ≥12% DC) — bookmakers have over-adjusted to the floor.';
+    actionAdvice =
+      'NEVER BUY AT THE BOTTOM: Verify Sofascore/FotMob team news immediately, skip the crashed straight win, and check Double Chance (1X/X2) or Goal line for residual value.';
+    if (oppDcLabel && Number.isFinite(oppDcEvPct) && oppDcEvPct >= 1.5) {
+      contrarianHint = `Contrarian Over-Adjustment Detected: Opposite ${oppDcLabel} now carries +${oppDcEvPct}% model EV!`;
+    }
+  } else if (totalDropPct <= -2.5) {
+    code = 'RLM_TRAP';
+    badge = `⚠ RLM / FAKE STEAM DRIFT (+${Math.abs(totalDropPct)}%)`;
+    tone = 'rose';
+    causeGuess = 'Odds drifting UP against this side — sharp money is opposing it or decoy steam just bounced.';
+    actionAdvice = 'Hold off pre-match; verify confirmed StartXI (T-45m) and check for late injury/rotation leaks.';
+  } else if (totalDropPct >= 3.0 && (smartScore >= 3 || (!isPublicGiant && fastDrop))) {
+    code = 'SMART_MONEY';
+    badge = `⚡ SHARP SMART MONEY (−${totalDropPct}%)`;
+    tone = 'emerald';
+    causeGuess = hasE3News
+      ? 'Unannounced lineup / spine injury leak aligned with E3 RSS.'
+      : hasE8Turmoil
+      ? 'Off-pitch club turmoil / wage issue aligned with E8 RSS.'
+      : isLowerOrSystemLeague
+      ? 'Syndicate steam on low-public league (likely rotation, internal news, or opening line error).'
+      : 'Fast institutional move inside sharp limit / lineup leak window.';
+    actionAdvice =
+      evPct >= 1.5
+        ? `Early steam still holds +${evPct}% model EV — verify Sofascore/FotMob XI and stake Quarter-Kelly only while price stays above Sniper target.`
+        : 'Real smart money moved this line, but current price has caught up to fair value — wait for live Sniper target or skip.';
+  } else if (totalDropPct >= 2.5 && (isPublicGiant || lateAccaRush)) {
+    code = 'PUBLIC_HYPE';
+    badge = `📢 PUBLIC HYPE NOISE (−${totalDropPct}%)`;
+    tone = 'amber';
+    causeGuess = 'Gradual casual fan / weekend accumulator money piling onto a popular club — NOT hidden team news.';
+    actionAdvice = 'Do NOT treat this drop as an insider tip; follow Dixon-Coles EV % & wait for live value.';
+  }
+
+  return {
+    code,
+    badge,
+    tone,
+    totalDropPct,
+    bottomThreshold,
+    isCrashedBottom,
+    isPublicGiant,
+    isLowerOrSystemLeague,
+    fastDrop,
+    leakWindow,
+    lateAccaRush,
+    marketLocked,
+    smartScore,
+    smartClues,
+    publicClues,
+    causeGuess,
+    actionAdvice,
+    contrarianHint,
+  };
+}
+
 export function buildAnalyzedSystemMatch(raw) {
   const leagueId = ALLOWED_SYSTEM_LEAGUE_IDS.has(raw.league)
     ? raw.league
@@ -312,6 +465,29 @@ export function buildAnalyzedSystemMatch(raw) {
   const spineAlert = Boolean(spine?.missingSpineCount >= 2 || spine?.rssInjuryFlag);
   const highCardRef = Boolean(refStats && (refStats.avgFouls >= 30 || refStats.avgCards >= 6.0));
 
+  // Engine 5 Steam Forensics: Smart Money vs. Public Hype vs. Crashed-Bottom Guard
+  const st = raw.steamTelemetry || null;
+  const oppDcLabel = pick === '1X' ? 'X2' : pick === 'X2' ? '1X' : null;
+  const oppDcProb = pick === '1X' ? quant.probs.dcX2 : pick === 'X2' ? quant.probs.dc1X : null;
+  const oppDcOdd = pick === '1X' ? ox2 : pick === 'X2' ? o1x : null;
+  const oppDcEvPct = oppDcProb && oppDcOdd ? computeExpectedValue(oppDcProb, oppDcOdd) : null;
+
+  const steamForensics = classifySteamForensics({
+    openOdd: openPickOdd,
+    liveOdd: pickOdd,
+    dropMinutes: st?.velocityWindowMin ?? 120,
+    matchName: raw.match || '',
+    leagueId,
+    minsToKo,
+    isDoubleChance: pick === '1X' || pick === 'X2',
+    marketLocked: Boolean(st?.marketLockedDetected),
+    hasE3News: spineAlert,
+    hasE8Turmoil: extremeTurmoil,
+    evPct,
+    oppDcLabel,
+    oppDcEvPct,
+  });
+
   const e1Vote = !hasRealForm
     ? 'NEUTRAL'
     : (pick === 'X2' ? quant.lambdaA >= quant.lambdaH - 0.15 : quant.lambdaH >= quant.lambdaA - 0.15) ||
@@ -328,7 +504,7 @@ export function buildAnalyzedSystemMatch(raw) {
       : 'NEUTRAL';
   const e4Vote = severeWeather || teamIntel.e4TeamFail ? 'FAIL' : 'PASS';
   const e5Vote =
-    overround > 108.5 || steamPct < -2.5 || evPct < 0
+    overround > 108.5 || steamPct < -2.5 || evPct < 0 || (steamForensics.isCrashedBottom && evPct < 1.5)
       ? 'FAIL'
       : 'PASS';
   const e6Vote =
@@ -465,9 +641,17 @@ export function buildAnalyzedSystemMatch(raw) {
       vote: e5Vote,
       reason:
         e5Vote === 'FAIL'
-          ? `Against Match Market: ${evPct < 0 ? `Negative EV (${evPct}%) vs fair @${fairOdd.toFixed(2)}` : overround > 108.5 ? `High bookmaker juice (${overround}%)` : `Reverse line drift (${steamPct}%)`}`
+          ? `Against Match Market: ${
+              steamForensics.isCrashedBottom
+                ? `Crashed bottom (−${steamForensics.totalDropPct}% drop) — value exhausted, do NOT chase`
+                : evPct < 0
+                ? `Negative EV (${evPct}%) vs fair @${fairOdd.toFixed(2)}`
+                : overround > 108.5
+                ? `High bookmaker juice (${overround}%)`
+                : `Reverse line drift (${steamPct}%)`
+            }`
           : '',
-      note: `EV ${evPct >= 0 ? '+' : ''}${evPct}% (Model ${modelProbPct}% vs Fair ${fairOdd.toFixed(2)}) · Overround ${overround}% · Steam ${steamPct >= 0 ? '+' : ''}${steamPct}%`,
+      note: `${steamForensics.badge} · EV ${evPct >= 0 ? '+' : ''}${evPct}% (Model ${modelProbPct}% vs Fair ${fairOdd.toFixed(2)}) · Overround ${overround}% · Steam ${steamPct >= 0 ? '+' : ''}${steamPct}%`,
     },
     {
       id: 'E6',
@@ -1024,6 +1208,7 @@ export function buildAnalyzedSystemMatch(raw) {
     pickOdd,
     openPickOdd,
     steamPct,
+    steamForensics,
     consensus,
     passCount,
     neutralCount,

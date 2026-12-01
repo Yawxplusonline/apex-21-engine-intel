@@ -16,6 +16,7 @@ import {
 } from './engine/constants.js';
 import {
   buildAnalyzedSystemMatch,
+  classifySteamForensics,
   evaluateMarketOutcome,
   getCountdownToMidnightUtc,
   getCurrentUtcInfo,
@@ -517,7 +518,16 @@ export default function App() {
       if (m.id !== cur.id) return m;
       const nextPickOdd = Math.max(1.02, Number((m.pickOdd - 0.01).toFixed(2)));
       const nextSteam = Number((((m.openPickOdd - nextPickOdd) / m.openPickOdd) * 100).toFixed(1));
-      return { ...m, pickOdd: nextPickOdd, steamPct: nextSteam };
+      const nextForensics = classifySteamForensics({
+        openOdd: m.openPickOdd,
+        liveOdd: nextPickOdd,
+        dropMinutes: 10,
+        matchName: m.match,
+        leagueId: m.league,
+        isDoubleChance: m.pick === '1X' || m.pick === 'X2',
+        evPct: m.evPct,
+      });
+      return { ...m, pickOdd: nextPickOdd, steamPct: nextSteam, steamForensics: nextForensics };
     };
 
     const nextToday = todayMatches.map(updateMatch);
@@ -880,6 +890,7 @@ export default function App() {
           selectedId={selectedDropMatchId}
           onSelect={setSelectedDropMatchId}
           onPulseTick={handlePulseDropTick}
+          bankrollNum={bankrollNum}
         />
 
         {/* League Tabs + Search & Tier Filter Bar */}
