@@ -92,7 +92,7 @@ export function BetNowSection({
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
             Powered by <span className="text-sky-300 font-semibold">Shin-De-Vigged Dixon-Coles</span> across all{' '}
-            <span className="text-emerald-300 font-bold">5 Tip Engines</span>. Only games clearing their{' '}
+            <span className="text-emerald-300 font-bold">4 Tip Engines</span>. Only games clearing their{' '}
             <span className="text-white font-semibold">
               {evMode === 'STRICT_5PCT' ? '+5% EV Target (Fair × 1.05)' : 'Tiered EV Target (+3–5% Modest / ≥+5% Full Q-Kelly)'}
             </span>{' '}

@@ -115,30 +115,6 @@ export const SECOND_HALF_HIGHEST_CLUBS = [
   { name: 'Sevilla', pattern: /sevilla/i, league: 'La Liga (Spain)', record: 'High 2H Split', tier: 'ANCHOR', tieRisk: 'MODERATE' },
 ];
 
-// 1st-Half Result OR Match Result — Draw (HT X or FT X) Verified 18-Club Registry
-export const HT_FT_DRAW_CLUBS = [
-  // Tier 1: High 1st-Half Draw Rate (90–100% Last 10)
-  { name: 'Matebele FC', pattern: /matebele/i, league: 'Botswana Premier League', record: '100% 1H X (10/10)', tier: 'TIER1_HT', note: 'Tied at halftime in 10 straight fixtures' },
-  { name: 'Unión Magdalena', pattern: /uni[oó]n magdalena|magdalena/i, league: 'Colombia Primera A/B', record: '100% 1H X (10/10)', tier: 'TIER1_HT', note: 'Slow-paced opening halves produce consistent HT stalemates' },
-  { name: 'Cabofriense', pattern: /cabofriense/i, league: 'Brazil State / Lower', record: '100% 1H X (10/10)', tier: 'TIER1_HT', note: 'Level at halftime in 10 straight matches' },
-  { name: 'Cerrado EC', pattern: /cerrado/i, league: 'Brazil State / Lower', record: '100% 1H X (10/10)', tier: 'TIER1_HT', note: 'Level at halftime in 10 straight matches' },
-  { name: '1. FC Köln', pattern: /k[oö]ln|cologne/i, league: 'Germany Bundesliga / 2. Liga', record: '90% 1H X (9/10)', tier: 'TIER1_HT', note: 'Highest major European club HT draw rate' },
-  { name: 'San Lorenzo', pattern: /san lorenzo/i, league: 'Argentina Primera División', record: '90% 1H X (9/10)', tier: 'TIER1_HT', note: 'Classic Argentine tactical discipline keeps 1H locked' },
-  { name: 'Wycombe Wanderers', pattern: /wycombe/i, league: 'England League One', record: '90% 1H X (9/10)', tier: 'TIER1_HT', note: 'Top English club for 1st-half stalemates' },
-  { name: 'Kawasaki Frontale', pattern: /kawasaki frontale|kawasaki/i, league: 'Japan J1 League', record: '90% 1H X (9/10)', tier: 'TIER1_HT', note: 'Balanced opening 45 mins before 2nd-half goals' },
-  { name: 'Damac FC', pattern: /\bdamac\b/i, league: 'Saudi Pro League', record: '90% 1H X (9/10)', tier: 'TIER1_HT', note: 'Consistently absorbs pressure through first 45 mins' },
-  { name: 'Al Naft SC', pattern: /al[- ]?naft/i, league: 'Iraq Premier League', record: '90% 1H X (9/10)', tier: 'TIER1_HT', note: 'Heavy defensive shape produces regular 0–0 HT' },
-  { name: 'Mekelakeya', pattern: /mekelakeya/i, league: 'Ethiopia Premier League', record: '90% 1H X (9/10)', tier: 'TIER1_HT', note: 'Heavy defensive shape produces regular 0–0 HT' },
-  // Tier 2: Active Consecutive Full-Time Draw Streaks
-  { name: 'Termez Surkhon', pattern: /surkhon|termez/i, league: 'Uzbekistan Super League', record: '6 Straight FT X (DDDDDD)', tier: 'TIER2_FT', note: 'Longest active consecutive draw streak globally' },
-  { name: 'Al Jubail', pattern: /al[- ]?jubail|jubail/i, league: 'Saudi Division 2', record: '87.5% FT X (7/8 · 5 Straight)', tier: 'TIER2_FT', note: 'Riding a 5-match consecutive draw streak' },
-  { name: 'SC Beira-Mar', pattern: /beira[- ]?mar/i, league: 'Campeonato de Portugal', record: '87.5% FT X (7/8 · 4 Straight)', tier: 'TIER2_FT', note: 'Riding a 4-match consecutive draw streak' },
-  { name: 'FC Elva', pattern: /\bfc elva\b|\belva\b/i, league: 'Estonia Esiliiga', record: '5 Straight FT X (DDDDD)', tier: 'TIER2_FT', note: 'Five straight 90-minute stalemates' },
-  { name: 'Highlanders', pattern: /\bhighlanders\b/i, league: 'Zimbabwe PSL', record: '4 Straight FT X (DDDD)', tier: 'TIER2_FT', note: 'Consistent low-scoring domestic stalemates' },
-  { name: 'Ulinzi Stars', pattern: /ulinzi/i, league: 'Kenya Premier League', record: '4 Straight FT X (38.8% Lg Draw)', tier: 'TIER2_FT', note: 'Plays in one of Africa\'s highest-drawing top flights' },
-  { name: 'ASM Oran', pattern: /asm oran/i, league: 'Algeria Ligue 2', record: '4 Straight FT X (DDDD)', tier: 'TIER2_FT', note: 'Mirrors Algeria\'s heavy stalemate culture' },
-];
-
 export const FEATURED_TARGET_TEAMS = [
   'Ittihad Tanger',
   'Hassania Agadir',

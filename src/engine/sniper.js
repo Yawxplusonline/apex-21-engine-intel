@@ -10,7 +10,6 @@ export const SNIPER_CATEGORIES = [
   { id: 'INTERVAL', label: '5m/10m Interval' },
   { id: 'STEPDOWN', label: 'Goal Step-Down' },
   { id: 'SECOND_HALF', label: '2H > 1H' },
-  { id: 'HT_FT_DRAW', label: 'HT/FT Draw' },
 ];
 
 export const SNIPER_CAT_BADGE_STYLE = {
@@ -18,7 +17,6 @@ export const SNIPER_CAT_BADGE_STYLE = {
   INTERVAL: 'border-cyan-500/35 bg-cyan-500/15 text-cyan-300',
   STEPDOWN: 'border-teal-500/35 bg-teal-500/15 text-teal-300',
   SECOND_HALF: 'border-violet-500/35 bg-violet-500/15 text-violet-300',
-  HT_FT_DRAW: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
 };
 
 export function buildUnifiedSniperTips({
@@ -36,8 +34,8 @@ export function buildUnifiedSniperTips({
   const ingest = (m, isToday) => {
     const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
 
-    // 1. Core System Tip (1X / X2 / Denmark O1.5 — Algeria Ligue 1 strictly excluded & routed to HT/FT Draw only!)
-    if (m.tipSupport && m.league !== 'algeria') {
+    // 1. Core System Tip (1X / X2 / Denmark O1.5)
+    if (m.tipSupport) {
       items.push({
         key: `core::${m.id}`,
         category: 'CORE',
@@ -172,32 +170,6 @@ export function buildUnifiedSniperTips({
         sniperNote: sh.isHalftimeZeroZero
           ? `0–0 HT DETECTED! Compare Football.com live 2H O0.5 vs 2H Highest @ ≥ ${Number(sh.targetOddHtPivot || 1.25).toFixed(2)}.`
           : `Monitors every 30s for 0–0 Halftime · 2H O0.5 model ${sh.prob2HOver05Pct}% (Target ≥ @${Number(sh.targetOddHtPivot || 1.25).toFixed(2)}).`,
-      });
-    }
-
-    // 5. HT / FT Draw Engine (1st Half Result OR Match Result — X · 4-Gate Filter · Strict home for Algeria Ligue 1)
-    if (m.htFtDraw?.qualified) {
-      const d = m.htFtDraw;
-      items.push({
-        key: `htft::${m.id}`,
-        category: 'HT_FT_DRAW',
-        categoryLabel: d.isAlgeriaRestricted
-          ? '🇩🇿 Algeria HT/FT'
-          : d.isAnchorClub
-          ? 'HT/FT Anchor'
-          : 'HT/FT Draw',
-        footballComPath: 'Football.com → Halves / Combo → 1st Half or Match Result (X)',
-        match: m,
-        isToday,
-        marketLabel: '1st Half or Match Result — X',
-        modelProb: d.probHtOrFtDrawPct / 100,
-        baseOdd: Number(d.estOddHtOrFtDraw || d.fairOddHtOrFtDraw),
-        baseTargetOdd: Number(d.targetOddHtOrFtDraw || 1.6),
-        minOddFloor: 1.16,
-        teamFailsCount: d.allFourGatesPassed ? 0 : d.failedGates.length,
-        blockedByTeam: !d.allFourGatesPassed,
-        blockLabel: '🛑 4-GATE SKIP',
-        sniperNote: d.executionTip,
       });
     }
   };

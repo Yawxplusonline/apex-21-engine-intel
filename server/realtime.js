@@ -37,11 +37,6 @@ const VERIFIED_TARGET_PATTERNS = [
   // 2nd-Half Highest Scoring (2H > 1H) Verified 11 Anchor Clubs (Exeter City excluded)
   'gamba osaka', 'milton keynes', 'mk dons', 'leuven', 'oh leuven', 'monaco',
   'union berlin', 'st. pauli', 'st pauli', 'nantes', 'vissel kobe', 'sevilla',
-  // HT / FT Draw Verified 18-Club Registry (1st Half or Match Result — X)
-  'matebele', 'magdalena', 'cabofriense', 'cerrado', 'koln', 'köln', 'cologne',
-  'san lorenzo', 'wycombe', 'kawasaki', 'damac', 'al naft', 'mekelakeya',
-  'surkhon', 'jubail', 'beira-mar', 'beira mar', 'fc elva', 'highlanders',
-  'ulinzi', 'asm oran',
   // African, South American & Asian Verified Clubs
   'al ahly', 'mamelodi sundowns', 'esperance tunis', 'rs berkane', 'pyramids',
   'orlando pirates', 'far rabat', 'raja casablanca', 'wydad', 'usm alger',

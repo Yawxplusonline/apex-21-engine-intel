@@ -109,7 +109,6 @@ export function GreenLightSniperPanel({
       INTERVAL: 0,
       STEPDOWN: 0,
       SECOND_HALF: 0,
-      HT_FT_DRAW: 0,
     };
     let todayC = 0;
     let tmrwC = 0;
@@ -213,7 +212,7 @@ export function GreenLightSniperPanel({
               UNIFIED ALL-TIPS ODDS SNIPER · {greenLightItems.length} GREEN LIGHT NOW
             </span>
             <span className="rounded-full border border-sky-500/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
-              EXACT QUARTER-KELLY SIZING ACROSS ALL 5 TIP ENGINES
+              EXACT QUARTER-KELLY SIZING ACROSS ALL 4 TIP ENGINES
             </span>
           </div>
           <h2 className="mt-1.5 text-base font-black text-white sm:text-lg flex items-center gap-2">
@@ -223,9 +222,8 @@ export function GreenLightSniperPanel({
           <p className="mt-0.5 text-xs text-slate-400">
             Unified Quarter-Kelly staking across <span className="text-emerald-300 font-semibold">Core 1X/X2</span>,{' '}
             <span className="text-cyan-300 font-semibold">5m/10m Intervals</span>,{' '}
-            <span className="text-teal-300 font-semibold">Goal Step-Down (O1.5/O0.5)</span>,{' '}
-            <span className="text-violet-300 font-semibold">2nd-Half Highest (2H &gt; 1H)</span>, and{' '}
-            <span className="text-amber-300 font-semibold">HT/FT Draw (1H or FT — X)</span>. Every tip calculates exact{' '}
+            <span className="text-teal-300 font-semibold">Goal Step-Down (O1.5/O0.5)</span>, and{' '}
+            <span className="text-violet-300 font-semibold">2nd-Half Highest (2H &gt; 1H)</span>. Every tip calculates exact{' '}
             <code className="rounded bg-slate-900 px-1 py-0.5 text-emerald-300">0.25 × ((b×p) − q) / b</code> stake % and unit stake.
           </p>
         </div>
