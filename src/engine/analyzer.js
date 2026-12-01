@@ -16,6 +16,7 @@ import {
   computeHalfSplitModel,
   computeQuarterKellyStake,
 } from './quant.js';
+import { buildMatchTeamIntel } from './teamProfiles.js';
 
 export function getOffsetUtcInfo(dayOffset = 0, nowMs = Date.now()) {
   const d = new Date(nowMs + dayOffset * 86400000);
@@ -282,8 +283,23 @@ export function buildAnalyzedSystemMatch(raw) {
   const koMs = raw.kickoffUtc ? Date.parse(raw.kickoffUtc) : NaN;
   const minsToKo = !Number.isNaN(koMs) ? Math.round((koMs - Date.now()) / 60000) : null;
 
+  // Club-Specific Domestic vs. International Strength/Weakness Intelligence (87 tracked clubs)
+  const teamIntel = buildMatchTeamIntel({
+    raw,
+    leagueId,
+    homeTeam,
+    awayTeam,
+    pick,
+    federation,
+    restHoursH,
+    restHoursA,
+    weather,
+    ppgA,
+  });
+
   const hasFatigueRisk =
     context === 'FATIGUE' ||
+    teamIntel.e13TeamFail ||
     (pick === '1X' && restHoursH !== null && restHoursH < 64) ||
     (pick === 'X2' && ((restHoursA !== null && restHoursA < 64) || (awayTravelKm !== null && awayTravelKm > 2000)));
 
@@ -308,7 +324,7 @@ export function buildAnalyzedSystemMatch(raw) {
       : spine || hasLineups
       ? 'PASS'
       : 'NEUTRAL';
-  const e4Vote = severeWeather ? 'FAIL' : 'PASS';
+  const e4Vote = severeWeather || teamIntel.e4TeamFail ? 'FAIL' : 'PASS';
   const e5Vote =
     overround > 108.5 || steamPct < -2.5 || evPct < 0
       ? 'FAIL'
@@ -379,10 +395,11 @@ export function buildAnalyzedSystemMatch(raw) {
 
   const spineAffectedTeam = spine?.rssHeadline ? detectHeadlineTeam(spine.rssHeadline) : backedTeam;
   const turmoilAffectedTeam = offPitch?.turmoilHeadline ? detectHeadlineTeam(offPitch.turmoilHeadline) : backedTeam;
-  const fatiguedTeam =
-    pick === 'X2' && ((restHoursA !== null && restHoursA < 64) || (awayTravelKm !== null && awayTravelKm > 2000))
-      ? awayTeam
-      : homeTeam;
+  const fatiguedTeam = teamIntel.e13TeamFail
+    ? backedTeam
+    : pick === 'X2' && ((restHoursA !== null && restHoursA < 64) || (awayTravelKm !== null && awayTravelKm > 2000))
+    ? awayTeam
+    : homeTeam;
 
   const engines = [
     {
@@ -421,11 +438,22 @@ export function buildAnalyzedSystemMatch(raw) {
     {
       id: 'E4',
       name: 'Tactical & Pitch/Climate',
-      scope: 'MATCH',
-      target: 'Match Conditions',
+      scope: teamIntel.e4TeamFail ? 'TEAM' : 'MATCH',
+      target: teamIntel.e4TeamFail ? backedTeam : 'Match Conditions',
       vote: e4Vote,
-      reason: e4Vote === 'FAIL' ? 'Against Match: Severe weather, heavy wind, or high altitude disrupts control' : '',
-      note: `${venueSurface ? `${venueSurface} · ` : ''}${weather ? `${weather.tempC}°C, Wind ${weather.windKmh} km/h, Rain ${weather.precipMm}mm · ` : ''}${federation.style}`,
+      reason:
+        e4Vote === 'FAIL'
+          ? teamIntel.e4TeamFail
+            ? `Against ${backedTeam}: ${teamIntel.e4Warnings[0]}`
+            : 'Against Match: Severe weather, heavy wind, or high altitude disrupts control'
+          : '',
+      note: `${teamIntel.scope.shortLabel} · ${venueSurface ? `${venueSurface} · ` : ''}${weather ? `${weather.tempC}°C, Wind ${weather.windKmh} km/h, Rain ${weather.precipMm}mm · ` : ''}${
+        teamIntel.e4Warnings.length > 0
+          ? teamIntel.e4Warnings.join(' · ')
+          : teamIntel.e4Bonuses.length > 0
+          ? teamIntel.e4Bonuses.join(' · ')
+          : federation.style
+      }`,
     },
     {
       id: 'E5',
@@ -533,8 +561,13 @@ export function buildAnalyzedSystemMatch(raw) {
       scope: 'TEAM',
       target: fatiguedTeam,
       vote: e13Vote,
-      reason: e13Vote === 'FAIL' ? `Against ${fatiguedTeam}: Short rest (<64h) or >2,000km travel fatigue risk` : '',
-      note: `Rest: Home ${restHoursH ?? 96}h vs Away ${restHoursA ?? 96}h${awayTravelKm !== null ? ` · Away Haversine Travel: ${awayTravelKm.toLocaleString()} km` : ''}${hasFatigueRisk ? ' (FATIGUE FLAG)' : ''}`,
+      reason:
+        e13Vote === 'FAIL'
+          ? teamIntel.e13TeamFail
+            ? `Against ${backedTeam}: ${teamIntel.e13Warnings[0]}`
+            : `Against ${fatiguedTeam}: Short rest (<64h) or >2,000km travel fatigue risk`
+          : '',
+      note: `Rest: Home ${restHoursH ?? 96}h vs Away ${restHoursA ?? 96}h${awayTravelKm !== null ? ` · Away Haversine Travel: ${awayTravelKm.toLocaleString()} km` : ''}${teamIntel.e13Warnings.length > 0 ? ` · ${teamIntel.e13Warnings[0]}` : ''}${hasFatigueRisk ? ' (FATIGUE FLAG)' : ''}`,
     },
     {
       id: 'E14',
@@ -896,6 +929,7 @@ export function buildAnalyzedSystemMatch(raw) {
     bothVerified,
     federation,
     engines,
+    teamIntel,
     tipSupport,
     goalStepDown,
     streakInfo,

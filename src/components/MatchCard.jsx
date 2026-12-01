@@ -124,6 +124,22 @@ export function MatchCard({
     rose: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
   };
 
+  const scopeBadgeStyles = {
+    emerald: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
+    amber: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+    violet: 'border-violet-500/45 bg-violet-500/20 text-violet-200',
+  };
+
+  const flagToneStyles = {
+    emerald: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
+    violet: 'border-violet-500/35 bg-violet-500/15 text-violet-200',
+    amber: 'border-amber-500/35 bg-amber-500/15 text-amber-200',
+    sky: 'border-sky-500/35 bg-sky-500/15 text-sky-200',
+    rose: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
+  };
+
+  const intel = match.teamIntel || null;
+
   return (
     <article className={`mission-card ${tierClass} flex h-full flex-col justify-between rounded-2xl p-4 sm:p-5 gap-3.5`}>
       {/* Top Meta & Teams */}
@@ -306,6 +322,44 @@ export function MatchCard({
                 </span>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Domestic vs. International Club Strength & Weakness Profile */}
+        {intel && (
+          <div className="rounded-xl border border-slate-800/90 bg-slate-950/85 p-2.5 text-[10.5px] space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`rounded-md border px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide ${
+                    scopeBadgeStyles[intel.scope?.badgeTone] || scopeBadgeStyles.emerald
+                  }`}
+                >
+                  {intel.scope?.shortLabel || 'DOMESTIC LEAGUE'}
+                </span>
+                <span className="font-extrabold text-white">{intel.backedName} Profile</span>
+              </div>
+              {intel.activeFlags && intel.activeFlags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {intel.activeFlags.slice(0, 2).map((fl) => (
+                    <span
+                      key={fl.label}
+                      className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${
+                        flagToneStyles[fl.tone] || flagToneStyles.amber
+                      }`}
+                    >
+                      {fl.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <p className="text-slate-200 leading-snug">
+              <span className="font-black text-emerald-300">✓ Strength:</span> {intel.backedActive?.strength}
+            </p>
+            <p className="text-slate-300 leading-snug">
+              <span className="font-black text-amber-300">⚠ Weakness:</span> {intel.backedActive?.weakness}
+            </p>
           </div>
         )}
 

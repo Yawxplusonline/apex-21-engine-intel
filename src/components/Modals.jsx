@@ -151,6 +151,130 @@ export function AuditModal({ match, onClose }) {
           </div>
         )}
 
+        {/* Domestic vs. International Club Strength & Weakness Scouting Report */}
+        {match.teamIntel && (
+          <div className="rounded-xl border border-violet-500/35 bg-slate-950/90 p-3.5 text-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+              <span className="font-black uppercase tracking-wide text-violet-300">
+                Domestic vs. International Team Scouting Report
+              </span>
+              <span
+                className={`rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${
+                  match.teamIntel.scope?.isInternational
+                    ? 'border-violet-400/50 bg-violet-500/20 text-violet-200'
+                    : match.teamIntel.scope?.isDomesticCup
+                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                    : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                }`}
+              >
+                Active Mode: {match.teamIntel.scope?.scopeLabel}
+              </span>
+            </div>
+
+            {(match.teamIntel.e4Warnings?.length > 0 ||
+              match.teamIntel.e13Warnings?.length > 0 ||
+              match.teamIntel.e4Bonuses?.length > 0) && (
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {match.teamIntel.e4Bonuses?.map((b, idx) => (
+                  <span
+                    key={`b-${idx}`}
+                    className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-200"
+                  >
+                    E4 Bonus: {b}
+                  </span>
+                ))}
+                {match.teamIntel.e4Warnings?.map((w, idx) => (
+                  <span
+                    key={`e4w-${idx}`}
+                    className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 font-semibold text-rose-200"
+                  >
+                    E4 Flag: {w}
+                  </span>
+                ))}
+                {match.teamIntel.e13Warnings?.map((w, idx) => (
+                  <span
+                    key={`e13w-${idx}`}
+                    className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-200"
+                  >
+                    E13 Flag: {w}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                { side: 'HOME', profile: match.teamIntel.homeProfile },
+                { side: 'AWAY', profile: match.teamIntel.awayProfile },
+              ].map(({ side, profile }) => {
+                if (!profile) return null;
+                const isBacked =
+                  match.teamIntel.backedSide === side || match.teamIntel.backedSide === 'BOTH';
+                const isIntl = match.teamIntel.scope?.isInternational;
+                return (
+                  <div
+                    key={side}
+                    className={`rounded-xl border p-3 space-y-2 ${
+                      isBacked
+                        ? 'border-emerald-500/40 bg-emerald-500/5'
+                        : 'border-slate-800 bg-slate-900/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-white text-xs">
+                        {side}: {profile.name}
+                      </span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">
+                        {profile.verified ? profile.region : 'Live League Profile'}
+                      </span>
+                    </div>
+
+                    <div
+                      className={`rounded-lg border p-2 space-y-1 text-[11px] ${
+                        !isIntl
+                          ? 'border-emerald-500/35 bg-emerald-500/10'
+                          : 'border-slate-800 bg-slate-950/70 opacity-80'
+                      }`}
+                    >
+                      <p className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                        Domestic League {!isIntl ? '· ACTIVE' : ''}
+                      </p>
+                      <p className="text-slate-200">
+                        <strong className="text-emerald-300">✓</strong> {profile.domestic?.strength}
+                      </p>
+                      <p className="text-slate-300">
+                        <strong className="text-amber-300">⚠</strong> {profile.domestic?.weakness}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`rounded-lg border p-2 space-y-1 text-[11px] ${
+                        isIntl
+                          ? 'border-violet-500/45 bg-violet-500/15'
+                          : 'border-slate-800 bg-slate-950/70 opacity-80'
+                      }`}
+                    >
+                      <p className="text-[10px] font-black uppercase tracking-wider text-violet-300">
+                        International / Continental {isIntl ? '· ACTIVE' : ''}
+                      </p>
+                      <p className="text-slate-200">
+                        <strong className="text-emerald-300">✓</strong> {profile.international?.strength}
+                      </p>
+                      <p className="text-slate-300">
+                        <strong className="text-amber-300">⚠</strong> {profile.international?.weakness}
+                      </p>
+                    </div>
+
+                    <p className="text-[10px] text-sky-300 font-semibold">
+                      Optimal 21E Play: {profile.bestAction}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
           {match.engines.map((eng) => {
             const badgeStyle =
