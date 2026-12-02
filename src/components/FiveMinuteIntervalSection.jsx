@@ -1,15 +1,12 @@
 import React, { useState } from 'react';
 import { Timer } from 'lucide-react';
 import { getMatchPhase } from '../engine/analyzer.js';
-import { computeExpectedValue, computeQuarterKellyStake } from '../engine/quant.js';
 
 export function FiveMinuteIntervalSection({
   todayMatches,
   tomorrowMatches,
   nowMs,
   bankrollNum = 1000,
-  liveOddOverrides = {},
-  onLiveOddChange,
   onInspect,
 }) {
   const [scope, setScope] = useState('TODAY');
@@ -125,19 +122,13 @@ export function FiveMinuteIntervalSection({
           </div>
         ) : (
           displayList.map((m) => {
-            const sniperKey = `interval::${m.id}`;
-            const raw10m = liveOddOverrides[sniperKey] ?? '';
-            const override10m = parseFloat(raw10m);
-            const hasOverride10m = Number.isFinite(override10m) && override10m > 1.005;
-            const eff10mOdd = hasOverride10m ? override10m : Number(m.odd10mDraw);
+            const eff10mOdd = Number(m.odd10mDraw);
             const prob10m = m.quant?.probs?.draw_10m || 0.84;
-            const liveEv10m = hasOverride10m ? computeExpectedValue(prob10m, eff10mOdd) : m.ev10mPct;
-            const liveKelly10m = hasOverride10m
-              ? computeQuarterKellyStake(prob10m, eff10mOdd, 1.16)
-              : m.kelly10mPct;
+            const liveEv10m = m.ev10mPct;
+            const liveKelly10m = m.kelly10mPct;
             const units5m = Number(((bankrollNum * (m.kelly5mPct || 0)) / 100).toFixed(1));
             const units10m = Number(((bankrollNum * (liveKelly10m || 0)) / 100).toFixed(1));
-            const is10mGreen = eff10mOdd >= Number(m.target10mOdd || 1.18) && liveEv10m >= 1.5 && liveKelly10m > 0;
+            const is10mGreen = eff10mOdd >= Number(m.target10mOdd || 1.18) && liveEv10m >= 2.0 && liveKelly10m > 0;
 
             return (
               <div key={m.id} className="rounded-2xl border border-cyan-500/30 bg-slate-950/85 p-4 space-y-2.5">
@@ -209,22 +200,9 @@ export function FiveMinuteIntervalSection({
                       <span className={liveEv10m >= 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
                         {liveEv10m >= 0 ? '+' : ''}
                         {liveEv10m}%
-                      </span>
+                      </span>{' '}
+                      · Auto 30s Feed
                     </p>
-                    {onLiveOddChange && (
-                      <label className="flex items-center justify-between gap-1 pt-1 border-t border-emerald-500/20 text-[10px] text-slate-300">
-                        <span>Live 10m Odd:</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="1.01"
-                          placeholder={eff10mOdd.toFixed(2)}
-                          value={raw10m}
-                          onChange={(e) => onLiveOddChange(sniperKey, e.target.value)}
-                          className="num-tabular w-14 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right font-bold text-white focus:border-emerald-400 focus:outline-none"
-                        />
-                      </label>
-                    )}
                   </div>
                 </div>
               </div>

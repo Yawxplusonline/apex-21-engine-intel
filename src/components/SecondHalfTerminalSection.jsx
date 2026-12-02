@@ -9,13 +9,10 @@ export function SecondHalfTerminalSection({
   tomorrowMatches,
   nowMs,
   bankrollNum = 1000,
-  liveOddOverrides = {},
-  onLiveOddChange,
   onInspect,
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
   const [showRegistry, setShowRegistry] = useState(false);
-  const [localPivotOdds, setLocalPivotOdds] = useState({});
 
   const todayQualified = todayMatches.filter(
     (m) => getMatchPhase(m, nowMs).phase !== 'FINISHED' && m.secondHalfHighest?.qualified
@@ -23,24 +20,6 @@ export function SecondHalfTerminalSection({
   const tomorrowQualified = tomorrowMatches.filter((m) => m.secondHalfHighest?.qualified);
 
   const displayList = dayScope === 'TODAY' ? todayQualified : tomorrowQualified;
-
-  function getOddValue(matchId, field) {
-    const key = field === 'odd2hHigher' ? `2h::${matchId}` : `2h_ht::${matchId}`;
-    if (onLiveOddChange) return liveOddOverrides[key] ?? '';
-    return localPivotOdds[matchId]?.[field] ?? '';
-  }
-
-  function updatePivot(matchId, field, value) {
-    const key = field === 'odd2hHigher' ? `2h::${matchId}` : `2h_ht::${matchId}`;
-    if (onLiveOddChange) {
-      onLiveOddChange(key, value);
-    } else {
-      setLocalPivotOdds((prev) => ({
-        ...prev,
-        [matchId]: { ...(prev[matchId] || {}), [field]: value },
-      }));
-    }
-  }
 
   return (
     <section
@@ -55,16 +34,16 @@ export function SecondHalfTerminalSection({
               2ND HALF HIGHEST SCORING (2H &gt; 1H) · 11 ANCHOR CLUBS
             </span>
             <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-              LIVE 0–0 HT PIVOT ENGINE
+              AUTO 0–0 HT PIVOT ENGINE · ZERO MANUAL INPUT
             </span>
           </div>
           <h2 className="mt-1.5 text-base font-black text-white sm:text-lg flex items-center gap-2">
             <Clock className="h-5 w-5 text-violet-400 shrink-0" />
-            2nd-Half Highest Scoring Terminal &amp; Halftime 0–0 Pivot Comparator
+            2nd-Half Highest Scoring Terminal &amp; Autonomous Halftime 0–0 Pivot
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
             Targets <span className="text-violet-300 font-semibold">Slow 1st-Half + Strong 2nd-Half</span> matchups across your verified{' '}
-            <span className="text-white font-semibold">11 Anchor Clubs</span> using Half-Split Poisson math (`λ_1H &lt; 1.10`, `2H O0.5 ≥ 85%`, Equal/Tie Trap shield, and live `0–0 HT` Betwinner comparator).
+            <span className="text-white font-semibold">11 Anchor Clubs</span> using Half-Split Poisson math (`λ_1H &lt; 1.10`, `2H O0.5 ≥ 85%`, Equal/Tie Trap shield, and automated live `0–0 HT` Football.com trigger).
           </p>
         </div>
 
@@ -120,9 +99,9 @@ export function SecondHalfTerminalSection({
           </p>
         </div>
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-          <p className="font-extrabold text-emerald-300">4 · Live 0–0 Halftime Pivot</p>
+          <p className="font-extrabold text-emerald-300">4 · Auto 0–0 Halftime Pivot</p>
           <p className="mt-1 text-slate-300">
-            At <span className="text-white font-semibold">0–0 HT</span>, `2H Over 0.5` and `2H Highest Half` are identical — compare both Betwinner prices &amp; take the higher odd!
+            At live <span className="text-white font-semibold">0–0 HT</span>, the system auto-fires `2H Over 0.5 / 2H Highest` directly into the <span className="text-emerald-200 font-semibold">Bet Now</span> deck.
           </p>
         </div>
       </div>
@@ -178,46 +157,19 @@ export function SecondHalfTerminalSection({
         ) : (
           displayList.map((m) => {
             const sh = m.secondHalfHighest;
-            const raw2h = getOddValue(m.id, 'odd2hHigher');
-            const raw2h05 = getOddValue(m.id, 'odd2hO05');
-            const o2h = parseFloat(raw2h);
-            const o2h05 = parseFloat(raw2h05);
-
-            // Live 2H > 1H Quarter-Kelly (pre-match / live before HT)
-            const eff2hOdd = Number.isFinite(o2h) && o2h > 1.005 ? o2h : Number(sh.estOdd2HHigher || sh.fairOdd2HHigher);
+            const eff2hOdd = Number(sh.estOdd2HHigher || sh.fairOdd2HHigher);
             const ev2h = computeExpectedValue(sh.prob2HHigherPct / 100, eff2hOdd);
             const kelly2h = computeQuarterKellyStake(sh.prob2HHigherPct / 100, eff2hOdd, 1.16);
             const stake2hUnits = Number(((bankrollNum * kelly2h) / 100).toFixed(1));
-            const is2hGreen = eff2hOdd >= Number(sh.targetOdd2HHigher || 1.91) && ev2h >= 1.5 && kelly2h > 0;
 
-            let pivotWinner = null;
-            if (Number.isFinite(o2h) && o2h > 1 && Number.isFinite(o2h05) && o2h05 > 1) {
-              const bestOdd = Math.max(o2h, o2h05);
-              // At 0-0 HT, 2H Highest & 2H Over 0.5 share identical probability P(2H Over 0.5)
-              const htProb = sh.prob2HOver05Pct / 100;
-              const htEv = computeExpectedValue(htProb, bestOdd);
-              const htKelly = computeQuarterKellyStake(htProb, bestOdd, 1.16);
-              const htUnits = Number(((bankrollNum * htKelly) / 100).toFixed(1));
-              pivotWinner =
-                o2h > o2h05
-                  ? `🟢 GREEN LIGHT (0–0 HT): "2H Highest" @ ${o2h.toFixed(2)} (+${((o2h - o2h05) * 100).toFixed(0)}bp) · EV ${htEv >= 0 ? '+' : ''}${htEv}% · Quarter-Kelly ${htKelly}% (${htUnits}u)`
-                  : o2h05 > o2h
-                  ? `🟢 GREEN LIGHT (0–0 HT): "2H Over 0.5" @ ${o2h05.toFixed(2)} (+${((o2h05 - o2h) * 100).toFixed(0)}bp) · EV ${htEv >= 0 ? '+' : ''}${htEv}% · Quarter-Kelly ${htKelly}% (${htUnits}u)`
-                  : `EQUAL @ ${o2h.toFixed(2)} · 0–0 HT EV ${htEv >= 0 ? '+' : ''}${htEv}% · Quarter-Kelly ${htKelly}% (${htUnits}u)`;
-            } else if (Number.isFinite(o2h05) && o2h05 > 1) {
-              const htProb = sh.prob2HOver05Pct / 100;
-              const htEv = computeExpectedValue(htProb, o2h05);
-              const htKelly = computeQuarterKellyStake(htProb, o2h05, 1.16);
-              const htUnits = Number(((bankrollNum * htKelly) / 100).toFixed(1));
-              const htGreen = o2h05 >= Number(sh.targetOddHtPivot || 1.25) && htEv >= 1.5 && htKelly > 0;
-              pivotWinner = htGreen
-                ? `🟢 GREEN LIGHT (0–0 HT): "2H Over 0.5" @ ${o2h05.toFixed(2)} · EV +${htEv}% · Quarter-Kelly ${htKelly}% (${htUnits}u)`
-                : `0–0 HT "2H O0.5" @ ${o2h05.toFixed(2)} · EV ${htEv >= 0 ? '+' : ''}${htEv}% · ${htKelly > 0 ? `Kelly ${htKelly}% (${htUnits}u)` : `Wait ≥ @${Number(sh.targetOddHtPivot || 1.25).toFixed(2)}`}`;
-            } else if (Number.isFinite(o2h) && o2h > 1) {
-              pivotWinner = is2hGreen
-                ? `🟢 GREEN LIGHT (2H > 1H): @ ${o2h.toFixed(2)} · EV +${ev2h}% · Quarter-Kelly ${kelly2h}% (${stake2hUnits}u)`
-                : `2H > 1H @ ${o2h.toFixed(2)} · EV ${ev2h >= 0 ? '+' : ''}${ev2h}% · Wait ≥ @${Number(sh.targetOdd2HHigher).toFixed(2)} for Green Light`;
-            }
+            const htTargetOdd = Number(sh.targetOddHtPivot || 1.25);
+            const htProb = sh.prob2HOver05Pct / 100;
+            const htEv = computeExpectedValue(htProb, htTargetOdd);
+            const htKelly = computeQuarterKellyStake(htProb, htTargetOdd, 1.16);
+            const htUnits = Number(((bankrollNum * htKelly) / 100).toFixed(1));
+
+            const is2hGreen = eff2hOdd >= Number(sh.targetOdd2HHigher || 1.91) && ev2h >= 2.0 && kelly2h > 0;
+            const isHtGreen = sh.isHalftimeZeroZero && htEv >= 2.0 && htKelly > 0;
 
             return (
               <div
@@ -285,7 +237,7 @@ export function SecondHalfTerminalSection({
                   </div>
                 </div>
 
-                {/* Half-Split Probability Breakdown & Live 0-0 HT Comparator */}
+                {/* Half-Split Probability Breakdown & Autonomous Football.com Readout */}
                 <div className="space-y-2.5">
                   <div className="rounded-xl border border-slate-800 bg-slate-950/85 p-2.5 space-y-1.5">
                     <div className="num-tabular flex items-center justify-between text-[10px] font-bold">
@@ -300,51 +252,33 @@ export function SecondHalfTerminalSection({
                     </div>
                   </div>
 
-                  {/* Live 0-0 HT Betwinner Odds Comparator */}
+                  {/* Autonomous Football.com Pricing & Quarter-Kelly Readout */}
                   <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-2.5 space-y-2 text-[11px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-violet-300 inline-flex items-center gap-1">
-                        <Zap className="h-3.5 w-3.5" /> Sniper-Synced Betwinner Odds &amp; Quarter-Kelly
+                        <Zap className="h-3.5 w-3.5" /> Auto-Synced Football.com Pricing &amp; Quarter-Kelly
                       </span>
                       <span className="num-tabular text-[10px] text-slate-400">
-                        2H&gt;1H: ≥@{sh.targetOdd2HHigher.toFixed(2)} · 0–0 HT: ≥@{Number(sh.targetOddHtPivot || 1.25).toFixed(2)}
+                        2H&gt;1H: ≥@{sh.targetOdd2HHigher.toFixed(2)} · 0–0 HT: ≥@{htTargetOdd.toFixed(2)}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] text-slate-400">
-                        <span>2H Highest:</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="1.01"
-                          placeholder={sh.targetOdd2HHigher.toFixed(2)}
-                          value={raw2h}
-                          onChange={(e) => updatePivot(m.id, 'odd2hHigher', e.target.value)}
-                          className="num-tabular w-14 bg-transparent text-right font-bold text-white focus:outline-none"
-                        />
-                      </label>
-                      <label className="flex items-center justify-between gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] text-slate-400">
-                        <span>2H O0.5 (HT):</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="1.01"
-                          placeholder={Number(sh.targetOddHtPivot || 1.25).toFixed(2)}
-                          value={raw2h05}
-                          onChange={(e) => updatePivot(m.id, 'odd2hO05', e.target.value)}
-                          className="num-tabular w-14 bg-transparent text-right font-bold text-white focus:outline-none"
-                        />
-                      </label>
+                    <div className="grid grid-cols-2 gap-2 num-tabular text-[10px]">
+                      <div className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 flex items-center justify-between">
+                        <span className="text-slate-400">Auto 2H Highest:</span>
+                        <strong className="text-white">@{eff2hOdd.toFixed(2)}</strong>
+                      </div>
+                      <div className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 flex items-center justify-between">
+                        <span className="text-slate-400">0–0 HT O0.5 Floor:</span>
+                        <strong className="text-emerald-300">@{htTargetOdd.toFixed(2)}</strong>
+                      </div>
                     </div>
-                    {pivotWinner ? (
-                      <p
-                        className={`rounded-lg border px-2.5 py-1.5 font-extrabold ${
-                          pivotWinner.startsWith('🟢')
-                            ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
-                            : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
-                        }`}
-                      >
-                        {pivotWinner}
+                    {isHtGreen ? (
+                      <p className="rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1.5 font-extrabold text-emerald-300">
+                        🟢 AUTO GREEN LIGHT (0–0 HT): Football.com &quot;2H Over 0.5 / 2H Highest&quot; @ ≥{htTargetOdd.toFixed(2)} · EV +{htEv}% · Quarter-Kelly {htKelly}% ({htUnits}u)
+                      </p>
+                    ) : is2hGreen ? (
+                      <p className="rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1.5 font-extrabold text-emerald-300">
+                        🟢 AUTO GREEN LIGHT (2H &gt; 1H): @ {eff2hOdd.toFixed(2)} · EV +{ev2h}% · Quarter-Kelly {kelly2h}% ({stake2hUnits}u)
                       </p>
                     ) : (
                       <p className="text-slate-300 leading-snug">{sh.executionTip}</p>

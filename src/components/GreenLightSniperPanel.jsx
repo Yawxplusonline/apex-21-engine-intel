@@ -1,16 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BellRing, Calculator, CheckCircle2, Crosshair, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellRing, CheckCircle2, Crosshair, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import {
   buildUnifiedSniperTips,
   SNIPER_CAT_BADGE_STYLE as CAT_BADGE_STYLE,
   SNIPER_CATEGORIES as CATEGORIES,
 } from '../engine/sniper.js';
-import {
-  classifyEvBand,
-  computeCustomDixonColes,
-  computeExpectedValue,
-  computeQuarterKellyStake,
-} from '../engine/quant.js';
 
 function playGreenLightChime() {
   try {
@@ -41,67 +35,38 @@ export function GreenLightSniperPanel({
   tomorrowMatches,
   nowMs,
   precomputedTips,
-  bankroll: controlledBankroll,
-  onBankrollChange,
+  bankrollNum = 1000,
   evMode = 'STANDARD',
-  onEvModeChange,
-  liveOddOverrides: controlledOverrides,
-  onLiveOddChange,
   onInspect,
   onNotifyToast,
 }) {
   const [scope, setScope] = useState('ALL');
   const [category, setCategory] = useState('ALL');
-  const [localBankroll, setLocalBankroll] = useState('1000');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [showDcCalc, setShowDcCalc] = useState(false);
-  const [calcLambdaH, setCalcLambdaH] = useState('1.65');
-  const [calcLambdaA, setCalcLambdaA] = useState('1.05');
-  const [calcMarket, setCalcMarket] = useState('dc1X');
-  const [calcBookieOdd, setCalcBookieOdd] = useState('1.32');
+  const [showTopHeatmap, setShowTopHeatmap] = useState(false);
   const [notifPermission, setNotifPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
-  const [localOverrides, setLocalOverrides] = useState({});
   const alertedIdsRef = useRef(new Set());
   const initializedRef = useRef(false);
 
-  const bankroll = controlledBankroll !== undefined ? controlledBankroll : localBankroll;
-  const setBankrollValue = onBankrollChange || setLocalBankroll;
-  const liveOddOverrides = controlledOverrides !== undefined ? controlledOverrides : localOverrides;
-  const setLiveOddValue = (key, val) => {
-    if (onLiveOddChange) onLiveOddChange(key, val);
-    else setLocalOverrides((prev) => ({ ...prev, [key]: val }));
-  };
-
-  const bankrollNum = Math.max(10, Number(bankroll) || 1000);
-
-  const customDc = useMemo(() => {
-    const dc = computeCustomDixonColes(parseFloat(calcLambdaH), parseFloat(calcLambdaA));
-    const prob = dc.probs[calcMarket] || dc.probs.dc1X;
-    const odd = Math.max(1.01, parseFloat(calcBookieOdd) || 1.3);
-    const fairOdd = Number((1 / Math.max(0.02, prob)).toFixed(2));
-    const target5PctOdd = Number(Math.max(1.16, fairOdd * 1.05).toFixed(2));
-    const ev = computeExpectedValue(prob, odd);
-    const band = classifyEvBand(ev);
-    const rawQk = computeQuarterKellyStake(prob, odd, 1.16);
-    const cappedQk = ev >= 5 ? rawQk : ev >= 3 ? Math.min(1.5, rawQk) : 0;
-    const units = Number(((bankrollNum * cappedQk) / 100).toFixed(1));
-    return { dc, probPct: Number((prob * 100).toFixed(1)), fairOdd, target5PctOdd, ev, band, cappedQk, units };
-  }, [calcLambdaH, calcLambdaA, calcMarket, calcBookieOdd, bankrollNum]);
-
-  // Use precomputed shared tips from App.jsx (100% synced with BetNowSection), or compute locally if standalone
   const allSniperTips = useMemo(() => {
     if (Array.isArray(precomputedTips)) return precomputedTips;
     return buildUnifiedSniperTips({
       todayMatches,
       tomorrowMatches,
       nowMs,
-      liveOddOverrides,
       bankrollNum,
       evMode,
     });
-  }, [precomputedTips, todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum, evMode]);
+  }, [precomputedTips, todayMatches, tomorrowMatches, nowMs, bankrollNum, evMode]);
+
+  // Automatically pick the #1 highest-EV active match for the live Dixon-Coles 5x5 Heatmap Screener
+  const topSpotlightTip = useMemo(() => {
+    const withGrid = allSniperTips.filter((t) => !t.blockedByTeam && t.match?.quant?.scoreGrid);
+    if (!withGrid.length) return null;
+    return [...withGrid].sort((a, b) => b.liveEv - a.liveEv)[0];
+  }, [allSniperTips]);
 
   const counts = useMemo(() => {
     const byCat = {
@@ -149,13 +114,9 @@ export function GreenLightSniperPanel({
   );
 
   useEffect(() => {
-    // Seed initial pre-match green-light keys on first load so page refresh doesn't chime,
-    // while ANY live 30s SSE transition OR ANY live bookie odd input immediately chimes & alerts!
     if (!initializedRef.current && allSniperTips.length > 0) {
       allGreenLightItems.forEach((item) => {
-        if (!item.hasManualOverride) {
-          alertedIdsRef.current.add(`${item.key}@${item.effectiveOdd.toFixed(2)}`);
-        }
+        alertedIdsRef.current.add(`${item.key}@${item.effectiveOdd.toFixed(2)}`);
       });
       initializedRef.current = true;
     }
@@ -210,52 +171,45 @@ export function GreenLightSniperPanel({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              UNIFIED ALL-TIPS ODDS SNIPER · {greenLightItems.length} GREEN LIGHT NOW
+              100% AUTONOMOUS ODDS SNIPER · {greenLightItems.length} GREEN LIGHT NOW
             </span>
             <span className="rounded-full border border-sky-500/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
-              EXACT QUARTER-KELLY SIZING ACROSS ALL 4 TIP ENGINES
+              EXACT QUARTER-KELLY ACROSS ALL 4 TIP ENGINES · ZERO MANUAL INPUTS
             </span>
           </div>
           <h2 className="mt-1.5 text-base font-black text-white sm:text-lg flex items-center gap-2">
             <Crosshair className="h-5 w-5 text-emerald-400 shrink-0" />
-            Live Target-Odds Sniper &amp; Green-Light Quarter-Kelly Engine
+            Autonomous Live Target-Odds Sniper &amp; Compounding Quarter-Kelly Engine
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Unified Quarter-Kelly staking across <span className="text-emerald-300 font-semibold">Core 1X/X2</span>,{' '}
+            Auto-syncs every 30s across <span className="text-emerald-300 font-semibold">Core 1X/X2</span>,{' '}
             <span className="text-cyan-300 font-semibold">5m/10m Intervals</span>,{' '}
             <span className="text-teal-300 font-semibold">Goal Step-Down (O1.5/O0.5)</span>, and{' '}
-            <span className="text-violet-300 font-semibold">2nd-Half Highest (2H &gt; 1H)</span>. Every tip calculates exact{' '}
-            <code className="rounded bg-slate-900 px-1 py-0.5 text-emerald-300">0.25 × ((b×p) − q) / b</code> stake % and unit stake.
+            <span className="text-violet-300 font-semibold">2nd-Half Highest (2H &gt; 1H)</span> using Shin-De-Vigged Dixon-Coles probabilities and auto-compounded bankroll sizing.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
-          <button
-            type="button"
-            onClick={() => setShowDcCalc((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
-              showDcCalc
-                ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-400/60'
-            }`}
-          >
-            <Calculator className="h-3.5 w-3.5" />
-            {showDcCalc ? 'Hide Football.com EV Calc' : 'Football.com EV Calc'}
-          </button>
+          {/* Auto-Compounded Bankroll Readout (No manual input) */}
+          <span className="num-tabular inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-slate-900 px-3 py-1.5 text-[11px] text-slate-300">
+            <span className="font-bold text-slate-400">Auto-Bankroll:</span>
+            <strong className="font-black text-emerald-300">{bankrollNum}u</strong>
+          </span>
 
-          {/* Bankroll Calculator Input */}
-          <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-300">
-            <span className="font-bold text-slate-400">Bankroll:</span>
-            <input
-              type="number"
-              min="10"
-              step="50"
-              value={bankroll}
-              onChange={(e) => setBankrollValue(e.target.value)}
-              className="num-tabular w-16 bg-transparent font-black text-emerald-300 focus:outline-none text-right"
-            />
-            <span className="text-slate-500 font-bold">u</span>
-          </label>
+          {topSpotlightTip && (
+            <button
+              type="button"
+              onClick={() => setShowTopHeatmap((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+                showTopHeatmap
+                  ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-400/60'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {showTopHeatmap ? 'Hide Auto #1 Heatmap' : 'Auto #1 EV Heatmap'}
+            </button>
+          )}
 
           <button
             type="button"
@@ -294,111 +248,25 @@ export function GreenLightSniperPanel({
         </div>
       </div>
 
-      {/* Expandable Football.com Dixon-Coles Quick EV & 5x5 Heatmap Calculator */}
-      {showDcCalc && (
+      {/* Autonomous #1 Highest-EV Dixon-Coles 5x5 Scoreline Heatmap Spotlight */}
+      {showTopHeatmap && topSpotlightTip && (
         <div className="rounded-2xl border border-sky-500/40 bg-slate-950/90 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-xs font-black text-sky-300">
-                Football.com Dixon-Coles EV % &amp; +5% Target Calculator (Any Global League)
+                Autonomous #1 Value Match Spotlight — {topSpotlightTip.match.match}
               </p>
-              <p className="text-[11px] text-slate-400">
-                Enter expected goals (λ_H, λ_A) &amp; Football.com decimal odd → instant Fair Odd, +5% Live Target (`Fair × 1.05`), Quarter-Kelly stake &amp; 5×5 Scoreline Heatmap.
+              <p className="num-tabular text-[11px] text-slate-400">
+                Market: <strong className="text-white">{topSpotlightTip.marketLabel} @ {topSpotlightTip.effectiveOdd.toFixed(2)}</strong> · Shin Dixon-Coles Model{' '}
+                <strong className="text-emerald-300">{(topSpotlightTip.modelProb * 100).toFixed(1)}%</strong> · EV{' '}
+                <strong className="text-emerald-300">{topSpotlightTip.liveEv >= 0 ? '+' : ''}{topSpotlightTip.liveEv}%</strong> · +5% Target ≥@{topSpotlightTip.strictTargetOdd.toFixed(2)}
               </p>
             </div>
             <span className="num-tabular rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-black text-emerald-300">
-              Combined xG: {customDc.dc.totalXg} {customDc.dc.totalXg >= 2.6 ? '· 0–0 HT Goal Pivot Eligible ✓' : ''}
+              xG {topSpotlightTip.match.quant.lambdaH} – {topSpotlightTip.match.quant.lambdaA} (Total {topSpotlightTip.match.quant.totalXg})
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-[11px]">
-            <label className="flex flex-col gap-1 text-slate-400">
-              <span className="font-bold">Home xG (λ_H)</span>
-              <input
-                type="number"
-                step="0.05"
-                min="0.2"
-                max="4.5"
-                value={calcLambdaH}
-                onChange={(e) => setCalcLambdaH(e.target.value)}
-                className="num-tabular rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-bold text-white focus:border-sky-400 focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-slate-400">
-              <span className="font-bold">Away xG (λ_A)</span>
-              <input
-                type="number"
-                step="0.05"
-                min="0.2"
-                max="4.5"
-                value={calcLambdaA}
-                onChange={(e) => setCalcLambdaA(e.target.value)}
-                className="num-tabular rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-bold text-white focus:border-sky-400 focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-slate-400">
-              <span className="font-bold">Football.com Market</span>
-              <select
-                value={calcMarket}
-                onChange={(e) => setCalcMarket(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-bold text-white focus:border-sky-400 focus:outline-none"
-              >
-                <option value="dc1X">Double Chance (1X)</option>
-                <option value="dcX2">Double Chance (X2)</option>
-                <option value="home">Home Win (1)</option>
-                <option value="draw">Draw (X)</option>
-                <option value="away">Away Win (2)</option>
-                <option value="over15">Over 1.5 Goals</option>
-                <option value="over25">Over 2.5 Goals</option>
-                <option value="btts">BTTS (Yes)</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-slate-400">
-              <span className="font-bold">Football.com Odd</span>
-              <input
-                type="number"
-                step="0.01"
-                min="1.01"
-                value={calcBookieOdd}
-                onChange={(e) => setCalcBookieOdd(e.target.value)}
-                className="num-tabular rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-bold text-white focus:border-sky-400 focus:outline-none"
-              />
-            </label>
-          </div>
-
-          <div className="num-tabular grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/85 p-2.5">
-              <p className="text-[10px] font-bold uppercase text-slate-400">Dixon-Coles Prob / Fair</p>
-              <p className="mt-0.5 font-black text-white">
-                {customDc.probPct}% · @{customDc.fairOdd.toFixed(2)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-sky-500/35 bg-sky-500/10 p-2.5">
-              <p className="text-[10px] font-bold uppercase text-sky-300">+5% EV Target (1.05×)</p>
-              <p className="mt-0.5 font-black text-sky-200">≥ @{customDc.target5PctOdd.toFixed(2)}</p>
-            </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900/85 p-2.5">
-              <p className="text-[10px] font-bold uppercase text-slate-400">EV % &amp; Band</p>
-              <p
-                className={`mt-0.5 font-black ${
-                  customDc.ev >= 5 ? 'text-emerald-300' : customDc.ev >= 3 ? 'text-sky-300' : 'text-rose-300'
-                }`}
-              >
-                {customDc.ev >= 0 ? '+' : ''}
-                {customDc.ev}% · {customDc.band.label}
-              </p>
-            </div>
-            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 p-2.5">
-              <p className="text-[10px] font-bold uppercase text-emerald-300">Quarter-Kelly Stake</p>
-              <p className="mt-0.5 font-black text-emerald-200">
-                {customDc.cappedQk > 0
-                  ? `${customDc.cappedQk}% (${customDc.units}u)`
-                  : `0% · Wait 15'–25' ≥@${customDc.target5PctOdd.toFixed(2)}`}
-              </p>
-            </div>
-          </div>
-
-          {/* Mini 5x5 Scoreline Heatmap */}
           <div className="overflow-x-auto">
             <table className="w-full text-center text-[10px] num-tabular border-collapse">
               <thead>
@@ -410,7 +278,7 @@ export function GreenLightSniperPanel({
                 </tr>
               </thead>
               <tbody>
-                {customDc.dc.scoreGrid.map((row, h) => (
+                {topSpotlightTip.match.quant.scoreGrid.map((row, h) => (
                   <tr key={h}>
                     <td className="py-1 px-1.5 text-left font-bold text-slate-300">Home {h}</td>
                     {row.map((cell) => (
@@ -481,7 +349,7 @@ export function GreenLightSniperPanel({
         <div className="rounded-2xl border border-emerald-400/60 bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-emerald-500/10 p-4 space-y-2 shadow-lg shadow-emerald-950/50">
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-300">
             <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0" />
-            GREEN LIGHT TO STAKE — {greenLightItems.length} TIP{greenLightItems.length === 1 ? '' : 'S'} CLEARED TARGET ODDS!
+            AUTO GREEN LIGHT TO STAKE — {greenLightItems.length} TIP{greenLightItems.length === 1 ? '' : 'S'} CLEARED ALL QUALITY &amp; EV GATES!
           </div>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {greenLightItems.map((item) => (
@@ -514,7 +382,7 @@ export function GreenLightSniperPanel({
         </div>
       )}
 
-      {/* Unified Sniper Watchlist Grid */}
+      {/* Unified Autonomous Sniper Watchlist Grid */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
         {watchedMatches.length === 0 ? (
           <div className="col-span-full rounded-xl border border-slate-800 bg-slate-950/75 p-4 text-center text-xs text-slate-400">
@@ -555,17 +423,17 @@ export function GreenLightSniperPanel({
                     {item.isGreenLight
                       ? '🟢 GREEN LIGHT'
                       : item.blockedByTeam
-                      ? item.blockLabel || '🛑 TEAM FAIL'
+                      ? item.blockLabel || '🛑 AUTO-BLOCKED'
                       : item.isHtPivot && !item.isHalftimeZeroZero
                       ? `⏳ 0–0 HT ≥ ${item.targetOdd.toFixed(2)}`
-                      : `⏳ WAIT ≥ ${item.targetOdd.toFixed(2)}`}
+                      : `⏳ AUTO-WAIT ≥ ${item.targetOdd.toFixed(2)}`}
                   </span>
                 </div>
 
                 <div>
                   <h3 className="text-xs font-black text-white truncate">{m.match}</h3>
                   <p className="num-tabular text-[11px] text-slate-400">
-                    <strong className="text-emerald-300">{item.marketLabel}</strong> · Now:{' '}
+                    <strong className="text-emerald-300">{item.marketLabel}</strong> · Live:{' '}
                     <strong className="text-white">@{item.effectiveOdd.toFixed(2)}</strong> · Target:{' '}
                     <strong className="text-sky-300">≥@{item.targetOdd.toFixed(2)}</strong>
                   </p>
@@ -579,16 +447,16 @@ export function GreenLightSniperPanel({
                 {/* Quarter-Kelly & Progress Bar */}
                 <div className="space-y-1">
                   <div className="num-tabular flex items-center justify-between text-[10px]">
-                    <span className={item.liveEv >= 1.5 ? 'text-emerald-300 font-bold' : 'text-slate-400'}>
+                    <span className={item.liveEv >= 2.0 ? 'text-emerald-300 font-bold' : 'text-slate-400'}>
                       Model {(item.modelProb * 100).toFixed(1)}% · EV {item.liveEv >= 0 ? '+' : ''}
                       {item.liveEv}%
                     </span>
                     <span className={item.liveKelly > 0 ? 'text-teal-300 font-extrabold' : 'text-slate-400'}>
                       {item.blockedByTeam
-                        ? '0% (Team Risk)'
+                        ? '0% (Auto-Guarded)'
                         : item.liveKelly > 0
                         ? `Kelly ${item.liveKelly}% (${item.stakeUnits}u)`
-                        : `0% · Needs +${item.gap.toFixed(2)}`}
+                        : `0% · Gap +${item.gap.toFixed(2)}`}
                     </span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
@@ -605,24 +473,14 @@ export function GreenLightSniperPanel({
                   </div>
                 </div>
 
-                {/* Instant Football.com Live Odd Checker */}
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-                  <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                    <span>Football.com Odd:</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="1.01"
-                      placeholder={item.effectiveOdd.toFixed(2)}
-                      value={liveOddOverrides[item.key] ?? ''}
-                      onChange={(e) => setLiveOddValue(item.key, e.target.value)}
-                      className="num-tabular w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-bold text-white focus:border-emerald-400 focus:outline-none"
-                    />
-                  </label>
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80 text-[10px]">
+                  <span className="text-slate-400 font-semibold truncate">
+                    {item.footballComPath || 'Auto-Synced 30s Live Feed'}
+                  </span>
                   <button
                     type="button"
                     onClick={() => onInspect(m)}
-                    className="text-[10px] font-bold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                    className="font-bold text-emerald-300 hover:text-emerald-200 shrink-0 cursor-pointer"
                   >
                     21E →
                   </button>

@@ -2,11 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
   ChevronUp,
-  Plus,
   Radio,
   RefreshCw,
   RotateCcw,
-  Search,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   FEATURED_TARGET_TEAMS,
@@ -16,8 +15,6 @@ import {
 } from './engine/constants.js';
 import {
   buildAnalyzedSystemMatch,
-  classifySteamForensics,
-  evaluateMarketOutcome,
   getCountdownToMidnightUtc,
   getCurrentUtcInfo,
   getMatchPhase,
@@ -42,7 +39,7 @@ import { GoalStepDownSection } from './components/GoalStepDownSection.jsx';
 import { SecondHalfTerminalSection } from './components/SecondHalfTerminalSection.jsx';
 import { GlobalLosingOddsSection } from './components/GlobalLosingOddsSection.jsx';
 import { HistoryLedgerSection } from './components/HistoryLedgerSection.jsx';
-import { AuditModal, ScannerModal } from './components/Modals.jsx';
+import { AuditModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
   { href: '#bet-now-section', label: '🟢 Bet Now', highlight: true },
@@ -84,23 +81,12 @@ export default function App() {
   const [selectedLeague, setSelectedLeague] = useState('ALL');
   const [selectedTeam, setSelectedTeam] = useState(null);
   const [selectedDropMatchId, setSelectedDropMatchId] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
   const [viewTab, setViewTab] = useState('ALL_TODAY');
   const [pillarsExpanded, setPillarsExpanded] = useState(true);
 
   const [auditMatch, setAuditMatch] = useState(null);
-  const [scannerModalOpen, setScannerModalOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
-  // Shared Quarter-Kelly bankroll & live bookie odd overrides synced across Sniper + all 4 tip engines
-  const [bankroll, setBankroll] = useState(() => {
-    try {
-      return localStorage.getItem('apex_21engine_bankroll_v1') || '1000';
-    } catch {
-      return '1000';
-    }
-  });
-  const [liveOddOverrides, setLiveOddOverrides] = useState({});
   const [evMode, setEvMode] = useState(() => {
     try {
       return localStorage.getItem('apex_21engine_evmode_v1') || 'STANDARD';
@@ -109,7 +95,24 @@ export default function App() {
     }
   });
 
-  const bankrollNum = Math.max(10, Number(bankroll) || 1000);
+  // Autonomous Compounding Bankroll (1000u base + Quarter-Kelly verified settled P/L, floor 500u)
+  const bankrollStats = useMemo(() => {
+    const settled = history.filter((h) => h.status === 'WON' || h.status === 'LOST');
+    const kellyNetUnits = settled.reduce((acc, h) => {
+      const stakePct = Number(h.stakePct) > 0 ? Number(h.stakePct) : 2.0;
+      const stakeU = (stakePct / 100) * 1000;
+      if (h.status === 'WON') return acc + stakeU * Math.max(0, Number(h.odd) - 1);
+      return acc - stakeU;
+    }, 0);
+    const autoBankroll = Math.max(500, Math.round(1000 + kellyNetUnits));
+    return {
+      bankrollNum: autoBankroll,
+      kellyNetUnits: Number(kellyNetUnits.toFixed(1)),
+      settledCount: settled.length,
+    };
+  }, [history]);
+
+  const bankrollNum = bankrollStats.bankrollNum;
 
   const handleEvModeChange = useCallback((mode) => {
     setEvMode(mode);
@@ -118,22 +121,6 @@ export default function App() {
     } catch {
       // ignore storage quota errors
     }
-  }, []);
-
-  const handleBankrollChange = useCallback((val) => {
-    setBankroll(val);
-    try {
-      localStorage.setItem('apex_21engine_bankroll_v1', String(val));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, []);
-
-  const handleLiveOddChange = useCallback((key, val) => {
-    setLiveOddOverrides((prev) => ({
-      ...prev,
-      [key]: val,
-    }));
   }, []);
 
   const [toastMsg, setToastMsg] = useState('');
@@ -415,33 +402,23 @@ export default function App() {
   }, [activeTodayMatches, tomorrowMatches, settledTodayCount]);
 
   const filteredTodayMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return activeTodayMatches.filter((m) => {
       if (selectedLeague !== 'ALL' && m.league !== selectedLeague) return false;
       if (selectedTeam && !matchesSelectedTeam(m.match, selectedTeam)) return false;
-      if (q) {
-        const hay = `${m.match} ${m.leagueLabel} ${m.pick} ${m.federation?.code || ''} ${m.federation?.name || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
       if (viewTab === 'ALL_FIXTURES') return m.tier !== 'MARKET ALERT';
       if (viewTab === 'UNANIMOUS_ONLY') return m.tier === 'TOP PICK';
       if (viewTab === 'VETO_AUDIT') return m.tier === 'MARKET ALERT';
       return true;
     });
-  }, [activeTodayMatches, selectedLeague, selectedTeam, searchQuery, viewTab]);
+  }, [activeTodayMatches, selectedLeague, selectedTeam, viewTab]);
 
   const filteredTomorrowMatches = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return tomorrowMatches.filter((m) => {
       if (selectedLeague !== 'ALL' && m.league !== selectedLeague) return false;
       if (selectedTeam && !matchesSelectedTeam(m.match, selectedTeam)) return false;
-      if (q) {
-        const hay = `${m.match} ${m.leagueLabel} ${m.pick} ${m.federation?.code || ''} ${m.federation?.name || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
       return true;
     });
-  }, [tomorrowMatches, selectedLeague, selectedTeam, searchQuery]);
+  }, [tomorrowMatches, selectedLeague, selectedTeam]);
 
   const dropPool = useMemo(() => {
     const combined = [...activeTodayMatches, ...tomorrowMatches];
@@ -456,18 +433,17 @@ export default function App() {
     return counts;
   }, [activeTodayMatches, tomorrowMatches]);
 
-  // Unified 5-engine Sniper & Green-Light tips (shared between BetNowSection & GreenLightSniperPanel)
+  // Unified 5-engine Autonomous Sniper & Green-Light tips (shared between BetNowSection & GreenLightSniperPanel)
   const allSniperTips = useMemo(
     () =>
       buildUnifiedSniperTips({
         todayMatches,
         tomorrowMatches,
         nowMs,
-        liveOddOverrides,
         bankrollNum,
         evMode,
       }),
-    [todayMatches, tomorrowMatches, nowMs, liveOddOverrides, bankrollNum, evMode]
+    [todayMatches, tomorrowMatches, nowMs, bankrollNum, evMode]
   );
 
   const handleSyncFromBookmakers = useCallback(
@@ -504,75 +480,6 @@ export default function App() {
     showToast('Custom fixture removed from slate.');
   }
 
-  function handleAddScannedMatch(analyzed, targetDay) {
-    const today = getCurrentUtcInfo();
-    const tomorrow = getOffsetUtcInfo(1);
-
-    if (targetDay === 'TOMORROW') {
-      const withTomorrowDate = buildAnalyzedSystemMatch({
-        ...analyzed,
-        id: `scan-tom-${Date.now()}`,
-        date: tomorrow.displayDate,
-        isoDate: tomorrow.isoDate,
-        time: '19:00 GMT',
-        kickoffUtc: `${tomorrow.isoDate}T19:00:00Z`,
-        isCustom: true,
-        dataSource: 'Custom 21-Engine Scan',
-      });
-      const nextTom = [withTomorrowDate, ...tomorrowMatches];
-      setTomorrowMatches(nextTom);
-      saveSlates(today.isoDate, todayMatches, tomorrow.isoDate, nextTom);
-      showToast(`Added "${analyzed.match}" to Tomorrow's Slate.`);
-    } else {
-      const withTodayDate = buildAnalyzedSystemMatch({
-        ...analyzed,
-        id: `scan-tod-${Date.now()}`,
-        date: today.displayDate,
-        isoDate: today.isoDate,
-        time: '23:30 GMT',
-        kickoffUtc: `${today.isoDate}T23:30:00Z`,
-        isCustom: true,
-        dataSource: 'Custom 21-Engine Scan',
-      });
-      const nextTod = [withTodayDate, ...todayMatches];
-      const { history: syncedHistory, updatedMatches } = syncHistoryLedger(nextTod);
-      setTodayMatches(updatedMatches);
-      setHistory(syncedHistory);
-      saveSlates(today.isoDate, updatedMatches, tomorrow.isoDate, tomorrowMatches);
-      showToast(`Added "${analyzed.match}" to Today's Slate.`);
-    }
-  }
-
-  function handlePulseDropTick() {
-    const cur = dropPool.find((m) => m.id === selectedDropMatchId) || dropPool[0];
-    if (!cur) return;
-
-    const updateMatch = (m) => {
-      if (m.id !== cur.id) return m;
-      const nextPickOdd = Math.max(1.02, Number((m.pickOdd - 0.01).toFixed(2)));
-      const nextSteam = Number((((m.openPickOdd - nextPickOdd) / m.openPickOdd) * 100).toFixed(1));
-      const nextForensics = classifySteamForensics({
-        openOdd: m.openPickOdd,
-        liveOdd: nextPickOdd,
-        dropMinutes: 10,
-        matchName: m.match,
-        leagueId: m.league,
-        isDoubleChance: m.pick === '1X' || m.pick === 'X2',
-        evPct: m.evPct,
-      });
-      return { ...m, pickOdd: nextPickOdd, steamPct: nextSteam, steamForensics: nextForensics };
-    };
-
-    const nextToday = todayMatches.map(updateMatch);
-    const nextTomorrow = tomorrowMatches.map(updateMatch);
-    setTodayMatches(nextToday);
-    setTomorrowMatches(nextTomorrow);
-    saveSlates(utcToday.isoDate, nextToday, utcTomorrow.isoDate, nextTomorrow);
-
-    const updatedOdd = Math.max(1.02, Number((cur.pickOdd - 0.01).toFixed(2)));
-    showToast(`Live odds tick updated for ${cur.match}: ${cur.pick} @ ${updatedOdd.toFixed(2)}`);
-  }
-
   function handleResetLedger() {
     localStorage.removeItem(STORAGE_KEYS.HISTORY);
     const { history: syncedHistory } = syncHistoryLedger(todayMatches);
@@ -585,35 +492,9 @@ export default function App() {
     showToast('Ledger reset & re-synced with verified settled matches.');
   }
 
-  function handleQuickSettle(matchId, scoreStr) {
-    const nextHistory = history.map((entry) => {
-      if (entry.id !== matchId) return entry;
-      const outcome = evaluateMarketOutcome(entry.pick, scoreStr) || 'WON';
-      return {
-        ...entry,
-        status: outcome,
-        score: `${scoreStr} (FT)`,
-      };
-    });
-    const nextToday = todayMatches.map((m) =>
-      m.id === matchId ? { ...m, isFinished: true, finalScore: scoreStr } : m
-    );
-    setHistory(nextHistory);
-    setTodayMatches(nextToday);
-    localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(nextHistory));
-    saveSlates(utcToday.isoDate, nextToday, utcTomorrow.isoDate, tomorrowMatches);
-    fetch('/api/ledger', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entries: nextHistory }),
-    }).catch(() => {});
-    showToast(`Match settled at ${scoreStr} FT.`);
-  }
-
   function handleResetAllFilters() {
     setSelectedLeague('ALL');
     setSelectedTeam(null);
-    setSearchQuery('');
     setViewTab('ALL_TODAY');
     showToast('All filters reset.');
   }
@@ -666,6 +547,14 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <span className="num-tabular inline-flex items-center gap-1.5 rounded-xl border border-teal-500/40 bg-teal-500/10 px-3 py-2 text-xs font-bold text-teal-300">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Auto-Bankroll: {bankrollNum}u
+              <span className="text-[10px] font-semibold text-slate-400">
+                ({bankrollStats.kellyNetUnits >= 0 ? '+' : ''}
+                {bankrollStats.kellyNetUnits}u)
+              </span>
+            </span>
             <button
               type="button"
               onClick={() => handleSyncFromBookmakers(true)}
@@ -674,14 +563,6 @@ export default function App() {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
               {syncing ? 'Syncing Live...' : 'Sync Live Feeds'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setScannerModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-white cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              21-Engine Scan
             </button>
             <button
               type="button"
@@ -817,8 +698,6 @@ export default function App() {
           bankrollNum={bankrollNum}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
-          liveOddOverrides={liveOddOverrides}
-          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
         />
@@ -829,8 +708,6 @@ export default function App() {
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           bankrollNum={bankrollNum}
-          liveOddOverrides={liveOddOverrides}
-          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
         />
@@ -841,12 +718,8 @@ export default function App() {
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           precomputedTips={allSniperTips}
-          bankroll={bankroll}
-          onBankrollChange={handleBankrollChange}
+          bankrollNum={bankrollNum}
           evMode={evMode}
-          onEvModeChange={handleEvModeChange}
-          liveOddOverrides={liveOddOverrides}
-          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
         />
@@ -965,11 +838,9 @@ export default function App() {
           pool={dropPool}
           selectedId={selectedDropMatchId}
           onSelect={setSelectedDropMatchId}
-          onPulseTick={handlePulseDropTick}
-          bankrollNum={bankrollNum}
         />
 
-        {/* League Tabs + Search & Tier Filter Bar */}
+        {/* League Tabs + Autonomous Quality Tier Filter Bar */}
         <section className="space-y-3">
           <div className="scrollbar-thin flex gap-2 overflow-x-auto pb-1.5">
             {LEAGUES.map((l) => {
@@ -1003,29 +874,32 @@ export default function App() {
           </div>
 
           <div className="glass-panel flex flex-col gap-3 rounded-2xl p-3.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search team, system league, federation, or market (e.g., Bayern, Inter, MC Oran, JS Kabylie, 1X, X2, Over 1.5)..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
-              />
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {[
+                { id: 'ALL_TODAY', label: 'All Live & Upcoming Today' },
+                { id: 'ALL_FIXTURES', label: 'Clean Value Tips Only' },
+                { id: 'UNANIMOUS_ONLY', label: 'TOP PICKS Only (18–21/21)' },
+                { id: 'VETO_AUDIT', label: 'Market Alerts (Blocked)' },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewTab(tab.id)}
+                  className={`rounded-xl px-3 py-2 font-bold transition cursor-pointer ${
+                    viewTab === tab.id
+                      ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                      : 'border border-slate-700 bg-slate-950 text-slate-300 hover:border-emerald-500/40 hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={viewTab}
-                onChange={(e) => setViewTab(e.target.value)}
-                className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-xs font-semibold text-white focus:border-emerald-400 focus:outline-none"
-              >
-                <option value="ALL_TODAY">All Live &amp; Upcoming Today (Every Game Tipped)</option>
-                <option value="ALL_FIXTURES">Clean Value Tips Only (No Market Alerts)</option>
-                <option value="UNANIMOUS_ONLY">Upcoming TOP PICKS Only (18–21/21)</option>
-                <option value="VETO_AUDIT">Market Alert Tips (Overround &gt;108% / RLM / &lt;1.16)</option>
-              </select>
-            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-[11px] font-extrabold text-emerald-300 self-start sm:self-center">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              100% AUTONOMOUS · ZERO MANUAL INPUTS
+            </span>
           </div>
         </section>
 
@@ -1057,8 +931,6 @@ export default function App() {
                   isTomorrow={false}
                   nowMs={nowMs}
                   bankrollNum={bankrollNum}
-                  liveOddOverrides={liveOddOverrides}
-                  onLiveOddChange={handleLiveOddChange}
                   onInspect={setAuditMatch}
                   onRemove={handleRemoveCustomMatch}
                 />
@@ -1116,8 +988,6 @@ export default function App() {
                   isTomorrow={true}
                   nowMs={nowMs}
                   bankrollNum={bankrollNum}
-                  liveOddOverrides={liveOddOverrides}
-                  onLiveOddChange={handleLiveOddChange}
                   onInspect={setAuditMatch}
                   onRemove={handleRemoveCustomMatch}
                 />
@@ -1132,8 +1002,6 @@ export default function App() {
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           bankrollNum={bankrollNum}
-          liveOddOverrides={liveOddOverrides}
-          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
         />
 
@@ -1143,8 +1011,6 @@ export default function App() {
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           bankrollNum={bankrollNum}
-          liveOddOverrides={liveOddOverrides}
-          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
         />
 
@@ -1154,8 +1020,6 @@ export default function App() {
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           bankrollNum={bankrollNum}
-          liveOddOverrides={liveOddOverrides}
-          onLiveOddChange={handleLiveOddChange}
           onInspect={setAuditMatch}
         />
 
@@ -1170,19 +1034,12 @@ export default function App() {
             lastCheckClock={utcToday.shortClock}
             onSyncNow={() => handleSyncFromBookmakers(true)}
             onResetLedger={handleResetLedger}
-            onQuickSettle={handleQuickSettle}
           />
         </div>
       </main>
 
       {/* Modals */}
       <AuditModal match={auditMatch} onClose={() => setAuditMatch(null)} />
-      <ScannerModal
-        isOpen={scannerModalOpen}
-        onClose={() => setScannerModalOpen(false)}
-        onAddMatchToSlate={handleAddScannedMatch}
-        onInspect={setAuditMatch}
-      />
     </div>
   );
 }

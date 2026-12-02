@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { analyzeGlobalOdds, getMatchPhase } from '../engine/analyzer.js';
 
@@ -11,37 +11,54 @@ const FILTERS = [
 
 export function GlobalLosingOddsSection({ todayMatches, nowMs }) {
   const [globalFilter, setGlobalFilter] = useState('ALL');
-  const [league, setLeague] = useState('Morocco Botola Pro');
-  const [match, setMatch] = useState('Ittihad Tanger vs Hassania Agadir');
-  const [o1, setO1] = useState('2.15');
-  const [ox, setOx] = useState('3.00');
-  const [o2, setO2] = useState('3.65');
-  const [openFav, setOpenFav] = useState('2.22');
-  const [context, setContext] = useState('COMPETITIVE');
-  const [analysis, setAnalysis] = useState(null);
 
-  const active = todayMatches
-    .filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED')
-    .filter((m) => {
+  const analyzedActive = useMemo(() => {
+    return todayMatches
+      .filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED')
+      .map((m) => {
+        const autoContext =
+          m.context === 'CUP_VARIANCE'
+            ? 'CUP_DEAD_RUBBER'
+            : m.steamPct < -1.5 || m.context === 'TRAP'
+            ? 'TRAP_OR_RLM'
+            : m.pickOdd < 1.16
+            ? 'SHORT_BANKER'
+            : 'COMPETITIVE';
+        const audit = analyzeGlobalOdds({
+          league: m.leagueLabel,
+          match: m.match,
+          o1: Number(m.o1),
+          ox: Number(m.ox),
+          o2: Number(m.o2),
+          openFav: Number(m.openPickOdd || Math.min(m.o1, m.o2)),
+          context: autoContext,
+        });
+        return { match: m, audit };
+      });
+  }, [todayMatches, nowMs]);
+
+  const counts = useMemo(
+    () => ({
+      highJuice: analyzedActive.filter(({ match }) => match.overround > 108.0).length,
+      trapRlm: analyzedActive.filter(
+        ({ match }) => match.steamPct < -1.5 || match.context === 'TRAP'
+      ).length,
+      cupShort: analyzedActive.filter(
+        ({ match }) => match.context === 'CUP_VARIANCE' || match.pickOdd < 1.16
+      ).length,
+      clean: analyzedActive.filter(({ audit }) => audit.verdict === 'CLEAN VALUE').length,
+    }),
+    [analyzedActive]
+  );
+
+  const visible = useMemo(() => {
+    return analyzedActive.filter(({ match: m }) => {
       if (globalFilter === 'HIGH_JUICE') return m.overround > 108.0;
       if (globalFilter === 'TRAP_RLM') return m.steamPct < -1.5 || m.context === 'TRAP';
       if (globalFilter === 'CUP_VARIANCE') return m.context === 'CUP_VARIANCE' || m.pickOdd < 1.16;
       return true;
     });
-
-  function handleAnalyze(e) {
-    e.preventDefault();
-    const res = analyzeGlobalOdds({
-      league,
-      match,
-      o1: parseFloat(o1),
-      ox: parseFloat(ox),
-      o2: parseFloat(o2),
-      openFav: parseFloat(openFav),
-      context,
-    });
-    setAnalysis(res);
-  }
+  }, [analyzedActive, globalFilter]);
 
   return (
     <section
@@ -52,15 +69,15 @@ export function GlobalLosingOddsSection({ todayMatches, nowMs }) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300">
-              ALL GLOBAL SIGNALS · AUTO-REMOVED WHEN SETTLED
+              AUTONOMOUS TRAP RADAR · AUTO-REMOVED WHEN SETTLED
             </span>
           </div>
           <h2 className="mt-1.5 text-base font-black text-white sm:text-lg flex items-center gap-2">
             <ShieldAlert className="h-5 w-5 text-amber-400 shrink-0" />
-            Bookmaker Losing-Odds Detector &amp; Counter-Trap Terminal
+            Autonomous Bookmaker Losing-Odds Detector &amp; Counter-Trap Terminal
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Flags Overround &gt;108%, Trap Pricing, RLM Drift, and High-Variance Cup Favorites. When any match finishes and settles, it is automatically removed from this feed.
+            Automatically audits every active fixture&apos;s 1 / X / 2 overround, vig-free probability, RLM drift, and cup-trap variance on every 30s live sync — zero manual entry required.
           </p>
         </div>
 
@@ -82,199 +99,77 @@ export function GlobalLosingOddsSection({ todayMatches, nowMs }) {
         </div>
       </div>
 
-      {/* Instant Paste-Your-1/X/2-Odds Margin & Trap Calculator */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-950/85 p-4">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-3">
-          <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
-              Instant 1 / X / 2 Odds Margin &amp; Trap Analyzer
-            </h3>
-            <p className="text-[11px] text-slate-400">
-              Enter any 1 / X / 2 decimal odds from Betwinner or Football.com to calculate exact Overround %, Vig-Free probabilities, and Counter-Trap recommendation.
-            </p>
-          </div>
-          <span className="self-start rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
-            Live Margin Calculator Ready
-          </span>
+      {/* Autonomous Radar Telemetry Strip */}
+      <div className="num-tabular grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+          <p className="text-[10px] font-bold uppercase text-emerald-300">Clean Margin Fixtures</p>
+          <p className="mt-1 text-lg font-black text-white">{counts.clean}</p>
         </div>
-
-        <form onSubmit={handleAnalyze} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-8 text-xs">
-          <input
-            type="text"
-            value={league}
-            onChange={(e) => setLeague(e.target.value)}
-            placeholder="League"
-            className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white placeholder-slate-500 lg:col-span-2 focus:border-amber-400 focus:outline-none"
-          />
-          <input
-            type="text"
-            value={match}
-            onChange={(e) => setMatch(e.target.value)}
-            placeholder="Home vs Away"
-            className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white placeholder-slate-500 lg:col-span-2 focus:border-amber-400 focus:outline-none"
-          />
-          <div>
-            <label className="mb-0.5 block text-[10px] font-bold text-slate-400">Home (1)</label>
-            <input
-              type="number"
-              step="0.01"
-              min="1.01"
-              value={o1}
-              onChange={(e) => setO1(e.target.value)}
-              required
-              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white focus:border-amber-400 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-0.5 block text-[10px] font-bold text-slate-400">Draw (X)</label>
-            <input
-              type="number"
-              step="0.01"
-              min="1.01"
-              value={ox}
-              onChange={(e) => setOx(e.target.value)}
-              required
-              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white focus:border-amber-400 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-0.5 block text-[10px] font-bold text-slate-400">Away (2)</label>
-            <input
-              type="number"
-              step="0.01"
-              min="1.01"
-              value={o2}
-              onChange={(e) => setO2(e.target.value)}
-              required
-              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white focus:border-amber-400 focus:outline-none"
-            />
-          </div>
-          <div className="flex items-end">
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 transition hover:bg-amber-300 cursor-pointer"
-            >
-              Analyze Odds &amp; Tip
-            </button>
-          </div>
-        </form>
-
-        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-          <label className="flex items-center gap-1.5">
-            <span>Opening Fav Odd:</span>
-            <input
-              type="number"
-              step="0.01"
-              min="1.01"
-              value={openFav}
-              onChange={(e) => setOpenFav(e.target.value)}
-              className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-white"
-            />
-          </label>
-          <label className="flex items-center gap-1.5">
-            <span>Match Context:</span>
-            <select
-              value={context}
-              onChange={(e) => setContext(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-white"
-            >
-              <option value="COMPETITIVE">Competitive League Match (Standard)</option>
-              <option value="TRAP_OR_RLM">Favorite Drifting Up (RLM)</option>
-              <option value="CUP_DEAD_RUBBER">Domestic Cup Tie / Group Dead Rubber</option>
-              <option value="SHORT_BANKER">Ultra-Short Double Chance (1.08–1.15)</option>
-            </select>
-          </label>
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+          <p className="text-[10px] font-bold uppercase text-amber-300">Overround &gt;108%</p>
+          <p className="mt-1 text-lg font-black text-amber-200">{counts.highJuice}</p>
         </div>
-
-        {analysis && (
-          <div
-            className={`mt-3 rounded-xl border p-3.5 text-xs space-y-2 ${
-              analysis.verdict === 'CLEAN VALUE'
-                ? 'border-emerald-500/35 bg-emerald-500/10'
-                : 'border-amber-500/40 bg-amber-500/10'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-extrabold text-white">
-                {analysis.match} <span className="text-slate-400 font-normal">({analysis.league})</span>
-              </p>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
-                  analysis.verdict === 'CLEAN VALUE'
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                }`}
-              >
-                {analysis.verdict}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-              <div className="rounded-lg bg-slate-950/70 px-2.5 py-1.5">
-                <span className="text-slate-400">Overround:</span>{' '}
-                <strong className={analysis.overround > 108 ? 'text-amber-300' : 'text-emerald-300'}>
-                  {analysis.overround}%
-                </strong>{' '}
-                <span className="text-slate-500">(+{analysis.juice}% vig)</span>
-              </div>
-              <div className="rounded-lg bg-slate-950/70 px-2.5 py-1.5">
-                <span className="text-slate-400">Vig-Free 1/X/2:</span>{' '}
-                <strong className="text-white">
-                  {analysis.fair1}% / {analysis.fairX}% / {analysis.fair2}%
-                </strong>
-              </div>
-              <div className="rounded-lg bg-slate-950/70 px-2.5 py-1.5">
-                <span className="text-slate-400">Fav Line Move:</span>{' '}
-                <strong className={analysis.driftPct >= 3 ? 'text-rose-300' : 'text-sky-300'}>
-                  {analysis.driftPct >= 0 ? '+' : ''}
-                  {analysis.driftPct}%
-                </strong>
-              </div>
-              <div className="rounded-lg bg-slate-950/70 px-2.5 py-1.5">
-                <span className="text-slate-400">Rule Tip:</span>{' '}
-                <strong className="text-emerald-300">{analysis.counterTip}</strong>
-              </div>
-            </div>
-            {analysis.flags.length > 0 && (
-              <ul className="list-disc pl-4 text-[11px] text-amber-200 space-y-0.5">
-                {analysis.flags.map((flag, idx) => (
-                  <li key={idx}>{flag}</li>
-                ))}
-              </ul>
-            )}
-            {!analysis.leagueId && (
-              <p className="text-[11px] text-slate-400">
-                Note: League is outside configured system leagues — strict system slate excludes non-system competitions.
-              </p>
-            )}
-          </div>
-        )}
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
+          <p className="text-[10px] font-bold uppercase text-rose-300">RLM / Trap Drift</p>
+          <p className="mt-1 text-lg font-black text-rose-200">{counts.trapRlm}</p>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-950/85 p-3">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Cup / &lt;1.16 Blocked</p>
+          <p className="mt-1 text-lg font-black text-slate-200">{counts.cupShort}</p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {active.length === 0 ? (
+        {visible.length === 0 ? (
           <div className="rounded-2xl border border-slate-800 bg-slate-950/75 col-span-full p-5 text-center text-xs text-slate-400">
-            All finished matches have been settled and automatically removed from Global Signals.
+            No active fixtures currently match this trap filter. All settled games are automatically removed.
           </div>
         ) : (
-          active.map((m) => (
+          visible.map(({ match: m, audit }) => (
             <div
               key={m.id}
-              className="rounded-2xl border border-slate-800 bg-slate-950/85 p-4 flex flex-col justify-between gap-2"
+              className={`rounded-2xl border p-4 flex flex-col justify-between gap-2.5 ${
+                audit.verdict === 'CLEAN VALUE'
+                  ? 'border-slate-800 bg-slate-950/85'
+                  : 'border-amber-500/35 bg-amber-500/5'
+              }`}
             >
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <span className="font-bold text-amber-300">
                   {m.leagueLabel} · {m.federation.code}
                 </span>
-                <span className="text-slate-400">
-                  Overround: <strong className="text-white">{m.overround}%</strong>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                    audit.verdict === 'CLEAN VALUE'
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                      : 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                  }`}
+                >
+                  {audit.verdict} · Vig {audit.overround}%
                 </span>
               </div>
+
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-white">{m.match}</span>
-                <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs font-black text-emerald-300">
+                <span className="num-tabular rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs font-black text-emerald-300 shrink-0">
                   {m.pick} @ {Number(m.pickOdd).toFixed(2)}
                 </span>
               </div>
+
+              <div className="num-tabular flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+                <span>
+                  Vig-Free 1/X/2: <strong className="text-slate-200">{audit.fair1}% / {audit.fairX}% / {audit.fair2}%</strong>
+                </span>
+                <span className="text-sky-300 font-semibold">{audit.counterTip}</span>
+              </div>
+
+              {audit.flags.length > 0 && (
+                <ul className="list-disc pl-4 text-[10px] text-amber-200 space-y-0.5">
+                  {audit.flags.map((flag, idx) => (
+                    <li key={idx}>{flag}</li>
+                  ))}
+                </ul>
+              )}
             </div>
           ))
         )}

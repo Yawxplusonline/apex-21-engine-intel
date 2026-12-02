@@ -8,11 +8,8 @@ export function HistoryLedgerSection({
   lastCheckClock,
   onSyncNow,
   onResetLedger,
-  onQuickSettle,
 }) {
   const [filterVal, setFilterVal] = useState('ALL');
-  const [settlingId, setSettlingId] = useState(null);
-  const [scoreInput, setScoreInput] = useState('1 - 0');
 
   const won = history.filter((h) => h.status === 'WON');
   const lost = history.filter((h) => h.status === 'LOST');
@@ -55,12 +52,6 @@ export function HistoryLedgerSection({
     String(b.isoDate).localeCompare(String(a.isoDate))
   );
 
-  function submitQuickSettle(entry) {
-    if (!scoreInput.trim()) return;
-    onQuickSettle(entry.id, scoreInput.trim());
-    setSettlingId(null);
-  }
-
   return (
     <section className="glass-panel rounded-2xl p-5 space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -75,10 +66,10 @@ export function HistoryLedgerSection({
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            Tracks Opening → Tip → Closing Odds for true{' '}
+            100% automated official FT grading — tracks Opening → Tip → Closing Odds for true{' '}
             <span className="text-emerald-300 font-semibold">CLV %</span>,{' '}
             <span className="text-sky-300 font-semibold">ROI %</span>, and{' '}
-            <span className="text-purple-300 font-semibold">Brier Calibration Score</span> automatically.
+            <span className="text-purple-300 font-semibold">Brier Calibration Score</span> without manual entry.
           </p>
         </div>
 
@@ -266,52 +257,12 @@ export function HistoryLedgerSection({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
-                          {settlingId === h.id ? (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
-                                value={scoreInput}
-                                onChange={(e) => setScoreInput(e.target.value)}
-                                placeholder="e.g. 2 - 1"
-                                className="w-20 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => submitQuickSettle(h)}
-                                className="rounded-lg bg-emerald-500 px-2 py-1 text-[10px] font-extrabold text-slate-950 cursor-pointer"
-                              >
-                                Grade
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setSettlingId(null)}
-                                className="rounded-lg border border-slate-700 px-2 py-1 text-[10px] text-slate-300 cursor-pointer"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <>
-                              <span className="num-tabular text-[11px] font-semibold text-slate-300">
-                                {h.score || ''}
-                              </span>
-                              {h.status === 'PENDING' && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSettlingId(h.id);
-                                    setScoreInput('1 - 0');
-                                  }}
-                                  className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-slate-300 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
-                                >
-                                  Settle FT
-                                </button>
-                              )}
-                              <span className={`rounded-lg border px-2.5 py-1 text-[11px] font-black ${badge}`}>
-                                {h.status}
-                              </span>
-                            </>
-                          )}
+                          <span className="num-tabular text-[11px] font-semibold text-slate-300">
+                            {h.score || (h.status === 'PENDING' ? 'Auto-Settles at Official FT' : '')}
+                          </span>
+                          <span className={`rounded-lg border px-2.5 py-1 text-[11px] font-black ${badge}`}>
+                            {h.status}
+                          </span>
                         </div>
                       </div>
                     );

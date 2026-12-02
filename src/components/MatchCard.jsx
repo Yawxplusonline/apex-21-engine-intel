@@ -60,8 +60,6 @@ export function MatchCard({
   isTomorrow = false,
   nowMs,
   bankrollNum = 1000,
-  liveOddOverrides = {},
-  onLiveOddChange,
   onInspect,
   onRemove,
   actionSlot,
@@ -98,23 +96,26 @@ export function MatchCard({
   const failWidth = (failCount / 21) * 100;
 
   const support = match.tipSupport || null;
-  const sniperKey = `core::${match.id}`;
-  const rawOverride = liveOddOverrides[sniperKey] ?? '';
-  const overrideNum = parseFloat(rawOverride);
-  const hasOverride = Number.isFinite(overrideNum) && overrideNum > 1.005;
-  const effectiveOdd = hasOverride ? overrideNum : Number(match.pickOdd);
-  const blockedByTeam = (support?.teamFails?.length ?? 0) > 0;
-  const evPct = hasOverride
-    ? computeExpectedValue(match.modelProb || 0.7, effectiveOdd)
-    : Number(match.evPct ?? 0);
-  const kellyStake = blockedByTeam
-    ? 0
-    : hasOverride
-    ? computeQuarterKellyStake(match.modelProb || 0.7, effectiveOdd, 1.16)
-    : Number(match.kellyStakePct ?? 0);
+  const effectiveOdd = Number(match.pickOdd);
+  const blockedByTeam =
+    (support?.teamFails?.length ?? 0) > 0 ||
+    match.context === 'CUP_VARIANCE' ||
+    match.context === 'TRAP' ||
+    Boolean(match.steamForensics?.isCrashedBottom) ||
+    Number(match.steamPct ?? 0) < -2.5 ||
+    Number(match.overround ?? 105) > 108.5;
+  const evPct = Number(match.evPct ?? 0);
+  const rawKelly = blockedByTeam ? 0 : Number(match.kellyStakePct ?? 0);
+  const tierCap = evPct >= 5.0 ? 3.0 : evPct >= 3.0 ? 1.5 : evPct >= 2.0 ? 1.25 : 0;
+  const kellyStake = tierCap > 0 ? Number(Math.min(tierCap, rawKelly).toFixed(2)) : 0;
   const stakeUnits = Number(((bankrollNum * kellyStake) / 100).toFixed(1));
   const targetOdd = Number(support?.targetGreenLightOdd || 1.18);
-  const isGreenLight = !blockedByTeam && effectiveOdd >= targetOdd && evPct >= 1.5 && kellyStake > 0;
+  const isGreenLight =
+    !blockedByTeam &&
+    (match.modelProb || 0) >= 0.7 &&
+    effectiveOdd >= targetOdd &&
+    evPct >= 2.0 &&
+    kellyStake > 0;
   const topScore = match.quant?.topScores?.[0];
 
   const supportStyles = {
@@ -301,27 +302,26 @@ export function MatchCard({
             <p className="text-slate-200/90 leading-snug">
               <strong className="text-white">Tip Support:</strong> {support.supportAction}
             </p>
-            {onLiveOddChange && !blockedByTeam && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70 text-[10px]">
-                <label className="inline-flex items-center gap-1.5 text-slate-300">
-                  <span>Sniper Live Odd (Target ≥ @{targetOdd.toFixed(2)}):</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="1.01"
-                    placeholder={effectiveOdd.toFixed(2)}
-                    value={rawOverride}
-                    onChange={(e) => onLiveOddChange(sniperKey, e.target.value)}
-                    className="num-tabular w-16 rounded-md border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-right font-bold text-white focus:border-emerald-400 focus:outline-none"
-                  />
-                </label>
-                <span className={`num-tabular font-black ${isGreenLight ? 'text-emerald-300' : 'text-slate-400'}`}>
-                  {isGreenLight
-                    ? `🟢 GREEN LIGHT · ${kellyStake}% (${stakeUnits}u)`
-                    : `⏳ Wait ≥ @${targetOdd.toFixed(2)}`}
-                </span>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70 text-[10px]">
+              <span className="text-slate-300 font-semibold">
+                Auto-Sniper Feed (Target ≥ @{targetOdd.toFixed(2)})
+              </span>
+              <span
+                className={`num-tabular font-black ${
+                  isGreenLight
+                    ? 'text-emerald-300'
+                    : blockedByTeam
+                    ? 'text-rose-300'
+                    : 'text-amber-300'
+                }`}
+              >
+                {isGreenLight
+                  ? `🟢 BET NOW · Kelly ${kellyStake}% (${stakeUnits}u)`
+                  : blockedByTeam
+                  ? '🛑 AUTO-BLOCKED (Quality Guard)'
+                  : `⏳ Auto-Watching 30s (≥ @${targetOdd.toFixed(2)})`}
+              </span>
+            </div>
           </div>
         )}
 

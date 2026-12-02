@@ -13,8 +13,6 @@ export function GoalStepDownSection({
   tomorrowMatches,
   nowMs,
   bankrollNum = 1000,
-  liveOddOverrides = {},
-  onLiveOddChange,
   onInspect,
 }) {
   const [dayScope, setDayScope] = useState('TOMORROW');
@@ -199,24 +197,20 @@ export function GoalStepDownSection({
           displayList.map((m) => {
             const g = m.goalStepDown;
             const isO15Primary = g.tiers.includes('OVER_15');
-            const sniperKey = `stepdown::${m.id}`;
-            const rawOdd = liveOddOverrides[sniperKey] ?? '';
-            const overrideOdd = parseFloat(rawOdd);
-            const hasOverride = Number.isFinite(overrideOdd) && overrideOdd > 1.005;
-
             const primaryProb = isO15Primary ? m.quant.probs.over15 : m.quant.probs.over05;
             const primaryTarget = isO15Primary ? Number(g.targetOver15Odd || 1.18) : Number(g.targetOver05Odd || 1.18);
-            const effPrimaryOdd = hasOverride
-              ? overrideOdd
-              : isO15Primary
-              ? Number(g.estOddOver15)
-              : Number(g.estOddOver05);
+            const effPrimaryOdd = isO15Primary ? Number(g.estOddOver15) : Number(g.estOddOver05);
             const liveEvPrimary = computeExpectedValue(primaryProb, effPrimaryOdd);
             const liveKellyPrimary = computeQuarterKellyStake(primaryProb, effPrimaryOdd, 1.16);
-            const isGreenPrimary = effPrimaryOdd >= primaryTarget && liveEvPrimary >= 1.5 && liveKellyPrimary > 0;
+            const isGreenPrimary =
+              !g.lowBlockVisitorRisk &&
+              (!isO15Primary || g.passedXgGate) &&
+              effPrimaryOdd >= primaryTarget &&
+              liveEvPrimary >= 2.0 &&
+              liveKellyPrimary > 0;
 
-            const kelly15 = isO15Primary && hasOverride ? liveKellyPrimary : g.kellyOver15Pct;
-            const kelly05 = !isO15Primary && hasOverride ? liveKellyPrimary : g.kellyOver05Pct;
+            const kelly15 = g.kellyOver15Pct;
+            const kelly05 = g.kellyOver05Pct;
             const units15 = Number(((bankrollNum * (kelly15 || 0)) / 100).toFixed(1));
             const units05 = Number(((bankrollNum * (kelly05 || 0)) / 100).toFixed(1));
 
@@ -307,32 +301,21 @@ export function GoalStepDownSection({
                         </span>
                       </div>
                       <p className="mt-0.5 font-black text-white">
-                        Model {g.probOver05Pct}% · {!isO15Primary && hasOverride ? `@${effPrimaryOdd.toFixed(2)}` : 'Live ≥1.18'}
+                        Model {g.probOver05Pct}% · Live ≥1.18
                       </p>
                     </div>
                   </div>
 
-                  {onLiveOddChange && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-[10px]">
-                      <label className="inline-flex items-center gap-1.5 text-slate-300">
-                        <span>Sniper Live {isO15Primary ? 'O1.5' : 'O0.5'} Odd (≥@{primaryTarget.toFixed(2)}):</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="1.01"
-                          placeholder={effPrimaryOdd.toFixed(2)}
-                          value={rawOdd}
-                          onChange={(e) => onLiveOddChange(sniperKey, e.target.value)}
-                          className="num-tabular w-16 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right font-bold text-white focus:border-emerald-400 focus:outline-none"
-                        />
-                      </label>
-                      <span className={`num-tabular font-black ${isGreenPrimary ? 'text-emerald-300' : 'text-slate-400'}`}>
-                        {isGreenPrimary
-                          ? `🟢 GREEN LIGHT · Kelly ${liveKellyPrimary}% (${Number(((bankrollNum * liveKellyPrimary) / 100).toFixed(1))}u)`
-                          : `EV ${liveEvPrimary >= 0 ? '+' : ''}${liveEvPrimary}% · Wait ≥@${primaryTarget.toFixed(2)}`}
-                      </span>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/90 px-3 py-1.5 text-[10px]">
+                    <span className="text-slate-300 font-semibold">
+                      Auto-Monitoring {isO15Primary ? 'O1.5' : 'O0.5'} (Target ≥@{primaryTarget.toFixed(2)})
+                    </span>
+                    <span className={`num-tabular font-black ${isGreenPrimary ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      {isGreenPrimary
+                        ? `🟢 BET NOW · Kelly ${liveKellyPrimary}% (${Number(((bankrollNum * liveKellyPrimary) / 100).toFixed(1))}u)`
+                        : `EV ${liveEvPrimary >= 0 ? '+' : ''}${liveEvPrimary}% · Auto-Wait ≥@${primaryTarget.toFixed(2)}`}
+                    </span>
+                  </div>
 
                   <div className="flex items-start gap-2 rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-2 text-[11px] text-slate-200">
                     <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />

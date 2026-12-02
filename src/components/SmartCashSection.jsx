@@ -44,32 +44,18 @@ export function SmartCashSection({
   tomorrowMatches = [],
   nowMs = Date.now(),
   bankrollNum = 1000,
-  liveOddOverrides = {},
-  onLiveOddChange,
   onInspect,
   onNotifyToast,
 }) {
-  const [viewMode, setViewMode] = useState('CONFIRMED'); // 'CONFIRMED' (4/4 only) | 'TRACKER' (all Football.com system games)
+  const [viewMode, setViewMode] = useState('CONFIRMED');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [copied, setCopied] = useState(false);
   const [notifPermission, setNotifPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
-  // Live Football.com drop/lock overrides per matchId: { [id]: { liveOdd, mins, locked } }
-  const [fcDrops, setFcDrops] = useState({});
   const alertedKeysRef = useRef(new Set());
 
-  function updateFcDrop(matchId, patch) {
-    setFcDrops((prev) => ({
-      ...prev,
-      [matchId]: { ...(prev[matchId] || { liveOdd: '', mins: '10', locked: false }), ...patch },
-    }));
-    if (patch.liveOdd !== undefined && onLiveOddChange) {
-      onLiveOddChange(`core::${matchId}`, patch.liveOdd);
-    }
-  }
-
-  // Evaluate EVERY active system game continuously (Today active + Tomorrow)
+  // 100% Autonomous 30s evaluation across EVERY active system game (Zero manual inputs)
   const trackedGames = useMemo(() => {
     const activeToday = todayMatches
       .filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED')
@@ -81,25 +67,17 @@ export function SmartCashSection({
         const koMs = m.kickoffUtc ? Date.parse(m.kickoffUtc) : NaN;
         const minsToKo = !Number.isNaN(koMs) ? Math.round((koMs - nowMs) / 60000) : null;
 
-        const manual = fcDrops[m.id] || {};
-        const sharedOverride = liveOddOverrides[`core::${m.id}`];
-        const rawOddStr = manual.liveOdd !== undefined && manual.liveOdd !== '' ? manual.liveOdd : sharedOverride ?? '';
-        const parsedOdd = parseFloat(rawOddStr);
-        const hasManualOdd = Number.isFinite(parsedOdd) && parsedOdd > 1.005;
-
         const st = m.steamTelemetry || null;
-        const effLiveOdd = hasManualOdd ? parsedOdd : Number(m.pickOdd);
+        const effLiveOdd = Number(m.pickOdd);
         const effOpenOdd = Number(m.openPickOdd || m.pickOdd);
-        const effDropMins = hasManualOdd
-          ? Math.max(1, parseInt(manual.mins, 10) || 10)
-          : st?.velocityWindowMin ?? 120;
-        const effLocked = Boolean(manual.locked) || Boolean(st?.marketLockedDetected);
+        const effDropMins = st?.velocityWindowMin ?? 120;
+        const effLocked = Boolean(st?.marketLockedDetected);
 
         const sc = evaluateSmartCashSignals({
           openOdd: effOpenOdd,
           liveOdd: effLiveOdd,
           dropMinutes: effDropMins,
-          velocity20mDropPct: hasManualOdd ? null : st?.velocity20mDropPct ?? null,
+          velocity20mDropPct: st?.velocity20mDropPct ?? null,
           matchName: m.match,
           leagueId: m.league,
           minsToKo,
@@ -114,8 +92,6 @@ export function SmartCashSection({
           sc.isCrashedBottom || blockedByTeam
             ? 0
             : computeQuarterKellyStake(modelProb, effLiveOdd, 1.16);
-        // Smart Cash 4/4 confirmed games above the 1.16 safety floor (and safely above Bottom Cap)
-        // receive exact Quarter-Kelly sizing (minimum disciplined 1.0% tactical syndicate stake when 4/4 confirmed)
         const smartKelly =
           sc.isCrashedBottom || blockedByTeam || effLiveOdd < 1.16
             ? 0
@@ -134,10 +110,7 @@ export function SmartCashSection({
           effLiveOdd,
           effDropMins,
           effLocked,
-          hasManualOdd,
-          rawOddStr,
-          manualMins: manual.mins ?? '10',
-          manualLocked: Boolean(manual.locked),
+          tickCount: st?.tickCount ?? 1,
           sc,
           liveEv,
           smartKelly,
@@ -156,7 +129,7 @@ export function SmartCashSection({
           Number(b.isToday) - Number(a.isToday) ||
           b.sc.effDropPct - a.sc.effDropPct
       );
-  }, [todayMatches, tomorrowMatches, nowMs, fcDrops, liveOddOverrides, bankrollNum]);
+  }, [todayMatches, tomorrowMatches, nowMs, bankrollNum]);
 
   const confirmedGames = useMemo(
     () => trackedGames.filter((g) => g.sc.allFourMatched),
@@ -167,7 +140,7 @@ export function SmartCashSection({
     [trackedGames]
   );
 
-  // Automatic Real-Time Alert Engine: fires Chime + Desktop Notification + Toast the instant ANY game hits 4/4 Smart Cash!
+  // Automatic Real-Time Alert Engine: fires Chime + Desktop Push Notification + Toast on 4/4 Smart Cash
   useEffect(() => {
     for (const item of confirmedGames) {
       const alertKey = `smartcash::${item.match.id}@${item.effLiveOdd.toFixed(2)}`;
@@ -186,7 +159,7 @@ export function SmartCashSection({
       ) {
         try {
           new Notification(`⚡ SMART CASH 4/4: ${item.match.match}`, {
-            body: `ALL 4 SIGNALS CONFIRMED on Football.com! ${item.match.pick} @ ${item.effLiveOdd.toFixed(2)} (−${item.sc.effDropPct}% in ${item.effDropMins}m · Lock Drop) | Stake: ${item.smartKelly}% (${item.stakeUnits}u)`,
+            body: `ALL 4 SIGNALS CONFIRMED! ${item.match.pick} @ ${item.effLiveOdd.toFixed(2)} (−${item.sc.effDropPct}% in ${item.effDropMins}m · Lock Drop) | Stake: ${item.smartKelly}% (${item.stakeUnits}u)`,
           });
         } catch {
           // ignore desktop notification errors
@@ -202,7 +175,7 @@ export function SmartCashSection({
       setNotifPermission(perm);
       if (perm === 'granted') {
         playSmartCashAlertChime();
-        onNotifyToast?.('⚡ Smart Cash Desktop Notifications ENABLED! You will be alerted the instant all 4 signals hit.');
+        onNotifyToast?.('⚡ Smart Cash Push Alerts ENABLED! Auto-alerts fire the instant all 4 signals hit.');
       }
     } catch {
       // ignore
@@ -245,7 +218,7 @@ export function SmartCashSection({
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
               <Radio className="h-3 w-3 animate-pulse" />
-              TRACKING ALL {trackedGames.length} FOOTBALL.COM SYSTEM GAMES (30s)
+              AUTO-TRACKING ALL {trackedGames.length} FOOTBALL.COM GAMES (30s)
             </span>
             <span className="rounded-full border border-sky-500/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
               {nearReadyCount} ARMED AT 2–3/4 SIGNALS
@@ -253,10 +226,13 @@ export function SmartCashSection({
           </div>
           <h2 className="mt-2 text-lg font-black text-white sm:text-xl flex items-center gap-2">
             <Lock className="h-5 w-5 text-amber-400 shrink-0" />
-            Smart Cash — Real-Time Football.com Syndicate Steam &amp; Alert Hub
+            Smart Cash — 100% Autonomous Football.com Syndicate Steam Hub
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Continuously monitors every game in the system for <strong className="text-white">all 4 Smart Money clues simultaneously</strong>. The moment a game fires all 4 (without breaching the bottom cap), it chimes, sends a <span className="text-amber-300 font-semibold">Desktop + Toast Alert</span>, and lands here ready to stake on <span className="text-emerald-300 font-semibold">Football.com</span>.
+            Zero manual inputs. Continuously scans all live odds ticks every 30 seconds for{' '}
+            <strong className="text-white">all 4 Smart Money signals simultaneously</strong> — automatically chimes, fires a{' '}
+            <span className="text-amber-300 font-semibold">Desktop Push + Toast Alert</span>, and prepares your exact{' '}
+            <span className="text-emerald-300 font-semibold">Football.com</span> Quarter-Kelly stake.
           </p>
         </div>
 
@@ -314,25 +290,25 @@ export function SmartCashSection({
         <div className="rounded-xl border border-amber-500/30 bg-slate-950/85 p-2.5">
           <p className="font-black text-amber-300">1 · Speed (5–20m Plunge)</p>
           <p className="mt-0.5 text-slate-300">
-            <strong className="text-white">Smart:</strong> Violent 5–20m drop (≥3% inside ≤20m) across books — not 24–48h drift.
+            <strong className="text-white">Auto-Detected:</strong> Violent ≥3% plunge inside ≤20m across live feed ticks.
           </p>
         </div>
         <div className="rounded-xl border border-emerald-500/30 bg-slate-950/85 p-2.5">
           <p className="font-black text-emerald-300">2 · League Liquidity Profile</p>
           <p className="mt-0.5 text-slate-300">
-            <strong className="text-white">Smart:</strong> Mid/lower-tier &amp; system leagues where casual fan hype is minimal.
+            <strong className="text-white">Auto-Filtered:</strong> Mid/lower-tier &amp; system leagues with minimal casual hype.
           </p>
         </div>
         <div className="rounded-xl border border-sky-500/30 bg-slate-950/85 p-2.5">
           <p className="font-black text-sky-300">3 · Pre-KO Timing Window</p>
           <p className="mt-0.5 text-slate-300">
-            <strong className="text-white">Smart:</strong> Early morning sharp limits (≥5h) or <strong className="text-white">T-60–90m</strong> team-sheet leak window.
+            <strong className="text-white">Auto-Timed:</strong> Early limits (≥5h) or <strong className="text-white">T-60–90m</strong> XI leak window.
           </p>
         </div>
         <div className="rounded-xl border border-violet-500/30 bg-slate-950/85 p-2.5">
           <p className="font-black text-violet-300">4 · Lock Reaction &amp; Bottom Cap</p>
           <p className="mt-0.5 text-slate-300">
-            <strong className="text-white">Smart:</strong> Market suspends/locks then drops — blocked if crashed ≥20% ML / ≥12% DC!
+            <strong className="text-white">Auto-Guarded:</strong> Market lock-jump drop, blocked if crashed ≥20% ML / ≥12% DC.
           </p>
         </div>
       </div>
@@ -360,11 +336,11 @@ export function SmartCashSection({
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            👁 Track All Football.com System Games ({trackedGames.length})
+            👁 Autonomous Football.com Radar ({trackedGames.length})
           </button>
         </div>
-        <span className="text-[11px] text-slate-400">
-          Spotted a Football.com market lock &amp; drop? Switch to <strong className="text-emerald-300">Track All</strong> to log the live drop &amp; fire instant 4/4 verification.
+        <span className="text-[11px] text-emerald-300 font-semibold">
+          100% Automatic 30s Velocity &amp; Market-Lock Detection Active
         </span>
       </div>
 
@@ -384,7 +360,7 @@ export function SmartCashSection({
                 <div className="min-w-0">
                   <p className="font-black text-white truncate">{g.match.match}</p>
                   <p className="num-tabular text-[11px] font-bold text-amber-300">
-                    STAKE ON FOOTBALL.COM: {g.match.pick} @ {g.effLiveOdd.toFixed(2)} (−{g.sc.effDropPct}% in {g.effDropMins}m · 🔒 Lock)
+                    STAKE ON FOOTBALL.COM: {g.match.pick} @ {g.effLiveOdd.toFixed(2)} (−{g.sc.effDropPct}% in {g.effDropMins}m · 🔒 Auto-Lock)
                   </p>
                 </div>
                 <span className="num-tabular rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-black text-slate-950 shrink-0">
@@ -400,16 +376,17 @@ export function SmartCashSection({
       {displayList.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-950/85 p-5 text-center space-y-2">
           <p className="text-sm font-black text-amber-300">
-            0 Games Currently Firing All 4 Smart Cash Signals — Live 30s Radar Armed Across {trackedGames.length} Football.com System Games!
+            0 Games Currently Firing All 4 Smart Cash Signals — Live 30s Autonomous Radar Scanning {trackedGames.length} System Games!
           </p>
           <p className="text-xs text-slate-400">
-            Currently <strong className="text-white">{nearReadyCount}</strong> system games already meet <strong className="text-emerald-300">2/4 signals</strong> (Mid/Lower System League + Early Limits / T-60–90m Leak Window) and are being watched every 30 seconds for a violent 5–20m plunge &amp; market lock.{' '}
+            <strong className="text-white">{nearReadyCount}</strong> system games already hold{' '}
+            <strong className="text-emerald-300">2–3/4 signals</strong> and are auto-monitored every 30s for a 5–20m plunge &amp; market lock.{' '}
             <button
               type="button"
               onClick={() => setViewMode('TRACKER')}
               className="font-bold text-amber-300 underline hover:text-amber-200 cursor-pointer"
             >
-              Open Live Football.com Tracker ({trackedGames.length} Games) →
+              Inspect Autonomous Radar ({trackedGames.length} Games) →
             </button>
           </p>
         </div>
@@ -430,7 +407,6 @@ export function SmartCashSection({
                 }`}
               >
                 <div className="space-y-2">
-                  {/* Top Row */}
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="rounded-md bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
                       {g.isToday ? 'TODAY' : 'TMRW'} · {m.time}
@@ -452,7 +428,6 @@ export function SmartCashSection({
                     </span>
                   </div>
 
-                  {/* Match Title & Market */}
                   <div>
                     <h3 className="text-sm font-black text-white leading-snug">{m.match}</h3>
                     <p className="num-tabular text-[11px] text-slate-400 mt-0.5">
@@ -464,7 +439,6 @@ export function SmartCashSection({
                     </p>
                   </div>
 
-                  {/* 4 Signal Live Checklist Pills */}
                   <div className="grid grid-cols-2 gap-1.5 text-[10px] font-bold">
                     <span
                       className={`rounded-lg border px-2 py-1 ${
@@ -502,13 +476,12 @@ export function SmartCashSection({
                           : 'border-slate-800 bg-slate-900/80 text-slate-400'
                       }`}
                     >
-                      4·Lock: {sc.sig4LockAndCap ? 'Locked+Drop ✓' : sc.isCrashedBottom ? 'Crashed ✕' : 'Watching'}
+                      4·Lock: {sc.sig4LockAndCap ? 'Auto-Lock ✓' : sc.isCrashedBottom ? 'Crashed ✕' : 'Watching'}
                     </span>
                   </div>
                 </div>
 
-                {/* Stake Box + Live Football.com Drop/Lock Logger */}
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {sc.allFourMatched ? (
                     <div className="num-tabular rounded-xl border border-amber-400/50 bg-amber-500/15 p-2.5 space-y-1">
                       <div className="flex items-center justify-between text-xs font-black">
@@ -526,52 +499,17 @@ export function SmartCashSection({
                     </div>
                   ) : null}
 
-                  {/* Live Football.com Drop & Market-Lock Confirmation Controls */}
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2 space-y-1.5 text-[10px]">
-                    <div className="flex items-center justify-between text-slate-400 font-bold">
-                      <span>Football.com Live Plunge / Lock Check</span>
-                      <button
-                        type="button"
-                        onClick={() => onInspect(m)}
-                        className="text-amber-300 hover:text-amber-200 cursor-pointer"
-                      >
-                        21E →
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      <label className="flex flex-col gap-0.5 text-slate-400">
-                        <span>Live Odd</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="1.01"
-                          placeholder={g.effLiveOdd.toFixed(2)}
-                          value={g.rawOddStr}
-                          onChange={(e) => updateFcDrop(m.id, { liveOdd: e.target.value })}
-                          className="num-tabular rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] font-bold text-white focus:border-amber-400 focus:outline-none"
-                        />
-                      </label>
-                      <label className="flex flex-col gap-0.5 text-slate-400">
-                        <span>Drop (min)</span>
-                        <input
-                          type="number"
-                          min="1"
-                          max="1440"
-                          value={g.manualMins}
-                          onChange={(e) => updateFcDrop(m.id, { mins: e.target.value })}
-                          className="num-tabular rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] font-bold text-white focus:border-amber-400 focus:outline-none"
-                        />
-                      </label>
-                      <label className="flex items-center justify-center gap-1 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 self-end h-[28px] font-bold text-slate-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={g.manualLocked}
-                          onChange={(e) => updateFcDrop(m.id, { locked: e.target.checked })}
-                          className="accent-amber-400"
-                        />
-                        <span>Locked?</span>
-                      </label>
-                    </div>
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[10px]">
+                    <span className="num-tabular text-slate-400 font-semibold">
+                      Auto-Stream: {g.tickCount} tick{g.tickCount === 1 ? '' : 's'} · 30s Sync
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onInspect(m)}
+                      className="font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+                    >
+                      21E Audit →
+                    </button>
                   </div>
                 </div>
               </div>

@@ -7,8 +7,6 @@ export function BetNowSection({
   bankrollNum = 1000,
   evMode = 'STANDARD',
   onEvModeChange,
-  liveOddOverrides = {},
-  onLiveOddChange,
   onInspect,
   onNotifyToast,
 }) {
@@ -91,12 +89,12 @@ export function BetNowSection({
             Bet Now — Football.com Green-Light Execution Deck
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Powered by <span className="text-sky-300 font-semibold">Shin-De-Vigged Dixon-Coles</span> across all{' '}
-            <span className="text-emerald-300 font-bold">4 Tip Engines</span>. Only games clearing their{' '}
+            100% Autonomous · <span className="text-sky-300 font-semibold">Zero Manual Inputs</span> ·{' '}
+            <span className="text-emerald-300 font-bold">0 Team Fails · Zero Cup/RLM/Juice Traps</span> · Only verified{' '}
             <span className="text-white font-semibold">
-              {evMode === 'STRICT_5PCT' ? '+5% EV Target (Fair × 1.05)' : 'Tiered EV Target (+3–5% Modest / ≥+5% Full Q-Kelly)'}
+              {evMode === 'STRICT_5PCT' ? '+5% EV (Fair × 1.05)' : 'Tiered +EV (≥+2% / ≥+5% Full Q-Kelly)'}
             </span>{' '}
-            appear here automatically.
+            picks auto-qualify here every 30s.
           </p>
         </div>
 
@@ -182,12 +180,9 @@ export function BetNowSection({
               : 'No Games Currently Hold a Green Light — Sniper Watching Every 30s!'}
           </p>
           <p className="text-xs text-slate-400">
-            The moment a live odd hits its target in the{' '}
-            <a href="#sniper-section" className="text-emerald-300 font-bold underline">
-              Live Target-Odds Sniper
-            </a>{' '}
-            (or you type a qualifying Betwinner / Football.com live price), the game automatically moves right here into{' '}
-            <strong className="text-white">Bet Now</strong>.
+            The system scans all live odds automatically every 30 seconds — the moment any match clears{' '}
+            <strong className="text-white">0 Team Fails + Zero Traps + Positive EV</strong>, it auto-promotes directly into{' '}
+            <strong className="text-emerald-300">Bet Now</strong> with zero manual entry.
             {dayScope === 'TODAY' && tomorrowCount > 0 && (
               <button
                 type="button"
@@ -250,8 +245,7 @@ export function BetNowSection({
                       </span>
                     </div>
                     <p className="num-tabular text-[10px] text-emerald-200/85">
-                      Target ≥ @{item.targetOdd.toFixed(2)} · Model {(item.modelProb * 100).toFixed(1)}%
-                      {item.hasManualOverride ? ' · Live Football.com Price' : ' · Live Feed Price'}
+                      Target ≥ @{item.targetOdd.toFixed(2)} · Model {(item.modelProb * 100).toFixed(1)}% · Auto-Verified Live Feed
                     </p>
                     {item.footballComPath && (
                       <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
@@ -281,22 +275,10 @@ export function BetNowSection({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">
-                    {onLiveOddChange ? (
-                      <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                        <span>Football.com Odd:</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="1.01"
-                          placeholder={item.effectiveOdd.toFixed(2)}
-                          value={liveOddOverrides[item.key] ?? ''}
-                          onChange={(e) => onLiveOddChange(item.key, e.target.value)}
-                          className="num-tabular w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white focus:border-emerald-400 focus:outline-none"
-                        />
-                      </label>
-                    ) : (
-                      <span />
-                    )}
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      AUTO-PRICED · 0 TEAM FAILS
+                    </span>
                     <button
                       type="button"
                       onClick={() => onInspect(m)}
