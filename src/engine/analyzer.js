@@ -363,7 +363,23 @@ export function evaluateSmartCashSignals({
   };
 }
 
+const EXCLUDED_DFB_IDS = new Set([
+  'espn-401932916',
+  'espn-401932918',
+  'espn-401932919',
+  'espn-401932936',
+  'ver-bayern-hertha-dec01',
+]);
+
 export function buildAnalyzedSystemMatch(raw) {
+  if (
+    EXCLUDED_DFB_IDS.has(String(raw?.id || '')) ||
+    /dfb[\s_-]*pokal/i.test(
+      `${raw?.leagueLabel || ''} ${raw?.league || ''} ${raw?.espnSummarySlug || ''}`
+    )
+  ) {
+    return null;
+  }
   const leagueId = ALLOWED_SYSTEM_LEAGUE_IDS.has(raw.league)
     ? raw.league
     : detectLeagueId(raw.leagueLabel || raw.league, raw.match);

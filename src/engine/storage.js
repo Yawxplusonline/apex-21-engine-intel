@@ -194,16 +194,27 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
     byId.set(item.id, { ...item });
   });
 
-  // Merge cloud/server persistent ledger entries
+  const EXCLUDED_DFB_IDS = new Set([
+    'espn-401932916',
+    'espn-401932918',
+    'espn-401932919',
+    'espn-401932936',
+    'ver-bayern-hertha-dec01',
+  ]);
+  const isExcludedCompetition = (item) =>
+    EXCLUDED_DFB_IDS.has(String(item?.id || '')) ||
+    /dfb[\s_-]*pokal/i.test(`${item?.leagueLabel || ''} ${item?.league || ''} ${item?.id || ''}`);
+
+  // Merge cloud/server persistent ledger entries (excluding removed competitions)
   if (Array.isArray(remoteEntries)) {
     remoteEntries.forEach((item) => {
-      if (item && item.id) byId.set(item.id, { ...item });
+      if (item && item.id && !isExcludedCompetition(item)) byId.set(item.id, { ...item });
     });
   }
 
-  // Merge local persisted entries
+  // Merge local persisted entries (excluding removed competitions)
   existing.forEach((item) => {
-    if (item && item.id && !String(item.id).startsWith('prev-')) {
+    if (item && item.id && !String(item.id).startsWith('prev-') && !isExcludedCompetition(item)) {
       byId.set(item.id, { ...item });
     }
   });

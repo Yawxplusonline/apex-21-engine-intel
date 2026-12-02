@@ -16,7 +16,6 @@ const SYSTEM_ESPN_SLUGS = [
   { slug: 'rsa.1', defaultLeague: 'southafrica', label: 'South African PSL' },
   { slug: 'gha.1', defaultLeague: 'ghana', label: 'Ghana Premier League' },
   { slug: 'caf.confed', defaultLeague: 'cafcc', label: 'CAF Confederation Cup' },
-  { slug: 'ger.dfb_pokal', defaultLeague: 'verified', label: 'Verified Targets · DFB-Pokal' },
   { slug: 'ita.coppa_italia', defaultLeague: 'verified', label: 'Verified Targets · Coppa Italia' },
 ];
 
@@ -311,33 +310,48 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
 
   const leagueTagFromOdds =
     comp.odds?.[0]?.moneyline?.home?.close?.link?.tracking?.tags?.league || '';
+  const leagueSlugFromLinks =
+    (Array.isArray(ev.links)
+      ? ev.links
+          .map((l) => String(l?.href || '').match(/\/league\/([a-z0-9._-]+)/i)?.[1] || '')
+          .find(Boolean)
+      : '') || '';
+  const effectiveLeagueSlug = leagueTagFromOdds || leagueSlugFromLinks || '';
   const summarySlug =
-    slugInfo.slug !== 'all' ? slugInfo.slug : leagueTagFromOdds || '';
+    slugInfo.slug !== 'all' ? slugInfo.slug : effectiveLeagueSlug || '';
+
+  // Permanently exclude DFB-Pokal (Domestic Cup — ESPN slug ger.dfb_pokal / league uid l:3954) from the entire system
+  if (
+    /~l:3954(~|$)/.test(String(ev.uid || '')) ||
+    /dfb[\s_-]*pokal/i.test(
+      `${slugInfo.slug || ''} ${slugInfo.label || ''} ${effectiveLeagueSlug} ${ev.name || ''} ${ev.shortName || ''} ${ev.season?.slug || ''}`
+    )
+  ) {
+    return null;
+  }
 
   const leagueNameFromEvent =
     slugInfo.label ||
-    (leagueTagFromOdds === 'ger.dfb_pokal'
-      ? 'DFB-Pokal R16'
-      : leagueTagFromOdds === 'ita.coppa_italia'
+    (effectiveLeagueSlug === 'ita.coppa_italia'
       ? 'Coppa Italia R16'
-      : leagueTagFromOdds === 'ita.1'
+      : effectiveLeagueSlug === 'ita.1'
       ? 'Serie A'
-      : leagueTagFromOdds === 'eng.1'
+      : effectiveLeagueSlug === 'eng.1'
       ? 'Premier League'
-      : leagueTagFromOdds === 'esp.1'
+      : effectiveLeagueSlug === 'esp.1'
       ? 'La Liga'
-      : leagueTagFromOdds === 'ger.1'
+      : effectiveLeagueSlug === 'ger.1'
       ? 'Bundesliga'
-      : leagueTagFromOdds === 'fra.1'
+      : effectiveLeagueSlug === 'fra.1'
       ? 'Ligue 1'
-      : leagueTagFromOdds === 'uefa.champions'
+      : effectiveLeagueSlug === 'uefa.champions'
       ? 'UEFA Champions League'
-      : leagueTagFromOdds === 'caf.confed'
+      : effectiveLeagueSlug === 'caf.confed'
       ? 'CAF Confederation Cup'
       : '');
 
   const detected = detectSystemLeague(
-    slugInfo.defaultLeague || leagueTagFromOdds || slugInfo.slug,
+    slugInfo.defaultLeague || effectiveLeagueSlug || slugInfo.slug,
     leagueNameFromEvent,
     homeName,
     awayName

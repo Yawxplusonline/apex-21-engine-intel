@@ -96,16 +96,29 @@ export function computeLedgerMetrics(entries = []) {
   };
 }
 
+const EXCLUDED_DFB_IDS = new Set([
+  'espn-401932916',
+  'espn-401932918',
+  'espn-401932919',
+  'espn-401932936',
+  'ver-bayern-hertha-dec01',
+]);
+const isExcludedLedgerEntry = (item) =>
+  EXCLUDED_DFB_IDS.has(String(item?.id || '')) ||
+  /dfb[\s_-]*pokal/i.test(`${item?.leagueLabel || ''} ${item?.league || ''} ${item?.id || ''}`);
+
 export async function readPersistentLedger() {
   if (memoryLedger.size === 0) {
     const fileItems = loadLocalFileLedger();
     for (const item of fileItems) {
-      if (item && item.id) memoryLedger.set(item.id, item);
+      if (item && item.id && !isExcludedLedgerEntry(item)) memoryLedger.set(item.id, item);
     }
   }
-  const entries = Array.from(memoryLedger.values()).sort((a, b) =>
-    `${b.isoDate || ''} ${b.time || ''}`.localeCompare(`${a.isoDate || ''} ${a.time || ''}`)
-  );
+  const entries = Array.from(memoryLedger.values())
+    .filter((item) => !isExcludedLedgerEntry(item))
+    .sort((a, b) =>
+      `${b.isoDate || ''} ${b.time || ''}`.localeCompare(`${a.isoDate || ''} ${a.time || ''}`)
+    );
   return {
     entries,
     metrics: computeLedgerMetrics(entries),
@@ -120,7 +133,7 @@ export async function upsertPersistentLedger(incoming = [], options = {}) {
   }
   if (Array.isArray(incoming)) {
     for (const item of incoming) {
-      if (!item || !item.id) continue;
+      if (!item || !item.id || isExcludedLedgerEntry(item)) continue;
       const prev = memoryLedger.get(item.id);
       memoryLedger.set(item.id, {
         ...prev,
@@ -130,9 +143,11 @@ export async function upsertPersistentLedger(incoming = [], options = {}) {
       });
     }
   }
-  const entries = Array.from(memoryLedger.values()).sort((a, b) =>
-    `${b.isoDate || ''} ${b.time || ''}`.localeCompare(`${a.isoDate || ''} ${a.time || ''}`)
-  );
+  const entries = Array.from(memoryLedger.values())
+    .filter((item) => !isExcludedLedgerEntry(item))
+    .sort((a, b) =>
+      `${b.isoDate || ''} ${b.time || ''}`.localeCompare(`${a.isoDate || ''} ${a.time || ''}`)
+    );
   saveLocalFileLedger(entries);
   return {
     entries,
