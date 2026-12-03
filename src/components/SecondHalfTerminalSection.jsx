@@ -8,7 +8,6 @@ export function SecondHalfTerminalSection({
   todayMatches,
   tomorrowMatches,
   nowMs,
-  bankrollNum = 1000,
   onInspect,
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
@@ -160,13 +159,11 @@ export function SecondHalfTerminalSection({
             const eff2hOdd = Number(sh.estOdd2HHigher || sh.fairOdd2HHigher);
             const ev2h = computeExpectedValue(sh.prob2HHigherPct / 100, eff2hOdd);
             const kelly2h = computeQuarterKellyStake(sh.prob2HHigherPct / 100, eff2hOdd, 1.16);
-            const stake2hUnits = Number(((bankrollNum * kelly2h) / 100).toFixed(1));
 
             const htTargetOdd = Number(sh.targetOddHtPivot || 1.25);
             const htProb = sh.prob2HOver05Pct / 100;
             const htEv = computeExpectedValue(htProb, htTargetOdd);
             const htKelly = computeQuarterKellyStake(htProb, htTargetOdd, 1.16);
-            const htUnits = Number(((bankrollNum * htKelly) / 100).toFixed(1));
 
             const is2hGreen = eff2hOdd >= Number(sh.targetOdd2HHigher || 1.91) && ev2h >= 2.0 && kelly2h > 0;
             const isHtGreen = sh.isHalftimeZeroZero && htEv >= 2.0 && htKelly > 0;
@@ -274,11 +271,11 @@ export function SecondHalfTerminalSection({
                     </div>
                     {isHtGreen ? (
                       <p className="rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1.5 font-extrabold text-emerald-300">
-                        🟢 AUTO GREEN LIGHT (0–0 HT): Football.com &quot;2H Over 0.5 / 2H Highest&quot; @ ≥{htTargetOdd.toFixed(2)} · EV +{htEv}% · Quarter-Kelly {htKelly}% ({htUnits}u)
+                        🟢 AUTO GREEN LIGHT (0–0 HT): Football.com &quot;2H Over 0.5 / 2H Highest&quot; @ ≥{htTargetOdd.toFixed(2)} · EV +{htEv}% · Quarter-Kelly {htKelly}%
                       </p>
                     ) : is2hGreen ? (
                       <p className="rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1.5 font-extrabold text-emerald-300">
-                        🟢 AUTO GREEN LIGHT (2H &gt; 1H): @ {eff2hOdd.toFixed(2)} · EV +{ev2h}% · Quarter-Kelly {kelly2h}% ({stake2hUnits}u)
+                        🟢 AUTO GREEN LIGHT (2H &gt; 1H): @ {eff2hOdd.toFixed(2)} · EV +{ev2h}% · Quarter-Kelly {kelly2h}%
                       </p>
                     ) : (
                       <p className="text-slate-300 leading-snug">{sh.executionTip}</p>

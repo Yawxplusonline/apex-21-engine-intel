@@ -817,14 +817,14 @@ export function buildAnalyzedSystemMatch(raw) {
     },
     {
       id: 'E10',
-      name: 'Quarter-Kelly Bankroll Cap',
+      name: 'Quarter-Kelly Stake Cap',
       scope: 'MATCH',
       target: 'Match Stake Sizing',
       vote: e10Vote,
       reason: e10Vote === 'FAIL' ? `Against Match Stake: 0% Kelly allocation (requires +EV and odd ≥1.16)` : '',
       note:
         kellyStakePct > 0
-          ? `0.25 × ((${bDec}×${modelProb.toFixed(2)}) - ${qProb}) / ${bDec} = ${kellyStakePct}% bankroll (Full Kelly ${rawFullKellyPct}%, capped 3.0%)`
+          ? `0.25 × ((${bDec}×${modelProb.toFixed(2)}) - ${qProb}) / ${bDec} = ${kellyStakePct}% stake (Full Kelly ${rawFullKellyPct}%, capped 3.0%)`
           : `0.0% NO BET — Formula: b=${bDec}, p=${modelProb.toFixed(2)}, q=${qProb} (Full Kelly ${rawFullKellyPct}% · Floor ≥1.16)`,
     },
     {

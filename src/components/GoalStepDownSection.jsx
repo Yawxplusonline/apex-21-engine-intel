@@ -12,7 +12,6 @@ export function GoalStepDownSection({
   todayMatches,
   tomorrowMatches,
   nowMs,
-  bankrollNum = 1000,
   onInspect,
 }) {
   const [dayScope, setDayScope] = useState('TOMORROW');
@@ -211,8 +210,6 @@ export function GoalStepDownSection({
 
             const kelly15 = g.kellyOver15Pct;
             const kelly05 = g.kellyOver05Pct;
-            const units15 = Number(((bankrollNum * (kelly15 || 0)) / 100).toFixed(1));
-            const units05 = Number(((bankrollNum * (kelly05 || 0)) / 100).toFixed(1));
 
             return (
               <div
@@ -280,7 +277,7 @@ export function GoalStepDownSection({
                               : 'bg-emerald-500/20 text-emerald-200'
                           }`}
                         >
-                          {kelly15 > 0 ? `Kelly ${kelly15}% (${units15}u)` : `Wait ≥@${g.targetOver15Odd}`}
+                          {kelly15 > 0 ? `Kelly ${kelly15}%` : `Wait ≥@${g.targetOver15Odd}`}
                         </span>
                       </div>
                       <p className="mt-0.5 font-black text-white">
@@ -297,7 +294,7 @@ export function GoalStepDownSection({
                               : 'bg-sky-500/20 text-sky-200'
                           }`}
                         >
-                          {kelly05 > 0 ? `Kelly ${kelly05}% (${units05}u)` : `Live ≥@${g.targetOver05Odd}`}
+                          {kelly05 > 0 ? `Kelly ${kelly05}%` : `Live ≥@${g.targetOver05Odd}`}
                         </span>
                       </div>
                       <p className="mt-0.5 font-black text-white">
@@ -312,7 +309,7 @@ export function GoalStepDownSection({
                     </span>
                     <span className={`num-tabular font-black ${isGreenPrimary ? 'text-emerald-300' : 'text-amber-300'}`}>
                       {isGreenPrimary
-                        ? `🟢 BET NOW · Kelly ${liveKellyPrimary}% (${Number(((bankrollNum * liveKellyPrimary) / 100).toFixed(1))}u)`
+                        ? `🟢 BET NOW · Kelly ${liveKellyPrimary}%`
                         : `EV ${liveEvPrimary >= 0 ? '+' : ''}${liveEvPrimary}% · Auto-Wait ≥@${primaryTarget.toFixed(2)}`}
                     </span>
                   </div>

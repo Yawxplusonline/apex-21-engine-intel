@@ -149,7 +149,7 @@ export const PILLAR_OVERVIEW = [
   { id: 'E7', title: 'E7 · Referee Profiling', desc: '30+ foul tempo-killers, card & penalty rates.', color: 'sky' },
   { id: 'E8', title: 'E8 · Off-Pitch & Psychology', desc: 'New-manager bounce, wage/board turmoil & bonuses.', color: 'sky' },
   { id: 'E9', title: 'E9 · Variance & Trap Shield', desc: 'Unsustainable GK/finishing regression & trap odds.', color: 'sky' },
-  { id: 'E10', title: 'E10 · Bankroll & Slip Cap', desc: 'Flat 1%–3% staking; singles or max 2–3 leg slips.', color: 'sky' },
+  { id: 'E10', title: 'E10 · Kelly & Slip Cap', desc: 'Flat 1%–3% staking; singles or max 2–3 leg slips.', color: 'sky' },
   { id: 'E11', title: 'E11 · Set-Piece xG / xGA', desc: 'Dead-ball aerial & corner mismatches (~30% of goals).', color: 'amber' },
   { id: 'E12', title: 'E12 · 5-Sub Bench Depth', desc: "Post-65' finisher quality vs. late defensive drop-off.", color: 'amber' },
   { id: 'E13', title: 'E13 · Recovery & Travel', desc: '<64h turnaround fatigue, long trips & climate shock.', color: 'amber' },

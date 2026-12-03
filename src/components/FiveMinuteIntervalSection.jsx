@@ -6,7 +6,6 @@ export function FiveMinuteIntervalSection({
   todayMatches,
   tomorrowMatches,
   nowMs,
-  bankrollNum = 1000,
   onInspect,
 }) {
   const [scope, setScope] = useState('TODAY');
@@ -126,8 +125,6 @@ export function FiveMinuteIntervalSection({
             const prob10m = m.quant?.probs?.draw_10m || 0.84;
             const liveEv10m = m.ev10mPct;
             const liveKelly10m = m.kelly10mPct;
-            const units5m = Number(((bankrollNum * (m.kelly5mPct || 0)) / 100).toFixed(1));
-            const units10m = Number(((bankrollNum * (liveKelly10m || 0)) / 100).toFixed(1));
             const is10mGreen = eff10mOdd >= Number(m.target10mOdd || 1.18) && liveEv10m >= 2.0 && liveKelly10m > 0;
 
             return (
@@ -167,7 +164,7 @@ export function FiveMinuteIntervalSection({
                     <div className="flex items-center justify-between gap-1">
                       <p className="text-[10px] font-bold uppercase text-slate-400">5-Min (00:00–04:59)</p>
                       <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-black text-cyan-300">
-                        {m.kelly5mPct > 0 ? `Kelly ${m.kelly5mPct}% (${units5m}u)` : `Wait ≥@${m.target5mOdd}`}
+                        {m.kelly5mPct > 0 ? `Kelly ${m.kelly5mPct}%` : `Wait ≥@${m.target5mOdd}`}
                       </span>
                     </div>
                     <p className="mt-0.5 font-black text-cyan-300">
@@ -189,7 +186,7 @@ export function FiveMinuteIntervalSection({
                           is10mGreen ? 'bg-emerald-500 text-slate-950' : 'bg-emerald-500/20 text-emerald-200'
                         }`}
                       >
-                        {liveKelly10m > 0 ? `Kelly ${liveKelly10m}% (${units10m}u)` : `Wait ≥@${m.target10mOdd}`}
+                        {liveKelly10m > 0 ? `Kelly ${liveKelly10m}%` : `Wait ≥@${m.target10mOdd}`}
                       </span>
                     </div>
                     <p className="font-black text-white">

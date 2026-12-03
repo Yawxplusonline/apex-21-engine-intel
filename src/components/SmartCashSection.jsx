@@ -43,7 +43,6 @@ export function SmartCashSection({
   todayMatches = [],
   tomorrowMatches = [],
   nowMs = Date.now(),
-  bankrollNum = 1000,
   onInspect,
   onNotifyToast,
 }) {
@@ -100,7 +99,6 @@ export function SmartCashSection({
             : sc.allFourMatched
             ? 1.0
             : 0;
-        const stakeUnits = Number(((bankrollNum * smartKelly) / 100).toFixed(1));
 
         return {
           match: m,
@@ -114,7 +112,6 @@ export function SmartCashSection({
           sc,
           liveEv,
           smartKelly,
-          stakeUnits,
           blockedByTeam,
           footballComPath:
             m.pick === 'Over 1.5 Goals'
@@ -129,7 +126,7 @@ export function SmartCashSection({
           Number(b.isToday) - Number(a.isToday) ||
           b.sc.effDropPct - a.sc.effDropPct
       );
-  }, [todayMatches, tomorrowMatches, nowMs, bankrollNum]);
+  }, [todayMatches, tomorrowMatches, nowMs]);
 
   const confirmedGames = useMemo(
     () => trackedGames.filter((g) => g.sc.allFourMatched),
@@ -149,7 +146,7 @@ export function SmartCashSection({
 
       if (soundEnabled) playSmartCashAlertChime();
       onNotifyToast?.(
-        `⚡ SMART CASH 4/4 ALERT: ${item.match.match} (${item.match.pick} @ ${item.effLiveOdd.toFixed(2)} · −${item.sc.effDropPct}% in ${item.effDropMins}m · Stake ${item.smartKelly}% / ${item.stakeUnits}u)`
+        `⚡ SMART CASH 4/4 ALERT: ${item.match.match} (${item.match.pick} @ ${item.effLiveOdd.toFixed(2)} · −${item.sc.effDropPct}% in ${item.effDropMins}m · Stake ${item.smartKelly}%)`
       );
 
       if (
@@ -159,7 +156,7 @@ export function SmartCashSection({
       ) {
         try {
           new Notification(`⚡ SMART CASH 4/4: ${item.match.match}`, {
-            body: `ALL 4 SIGNALS CONFIRMED! ${item.match.pick} @ ${item.effLiveOdd.toFixed(2)} (−${item.sc.effDropPct}% in ${item.effDropMins}m · Lock Drop) | Stake: ${item.smartKelly}% (${item.stakeUnits}u)`,
+            body: `ALL 4 SIGNALS CONFIRMED! ${item.match.pick} @ ${item.effLiveOdd.toFixed(2)} (−${item.sc.effDropPct}% in ${item.effDropMins}m · Lock Drop) | Stake: ${item.smartKelly}%`,
           });
         } catch {
           // ignore desktop notification errors
@@ -188,7 +185,7 @@ export function SmartCashSection({
       `APEX 21-ENGINE INTEL — FOOTBALL.COM SMART CASH 4/4 SLIP (${confirmedGames.length} CONFIRMED)`,
       ...confirmedGames.map(
         (g, i) =>
-          `${i + 1}. [${g.isToday ? 'TODAY' : 'TMRW'} ${g.match.time}] ${g.match.match} — ${g.match.pick} @ ${g.effLiveOdd.toFixed(2)} (−${g.sc.effDropPct}% in ${g.effDropMins}m · Market Lock) | Stake ${g.smartKelly}% (${g.stakeUnits}u) | ${g.footballComPath}`
+          `${i + 1}. [${g.isToday ? 'TODAY' : 'TMRW'} ${g.match.time}] ${g.match.match} — ${g.match.pick} @ ${g.effLiveOdd.toFixed(2)} (−${g.sc.effDropPct}% in ${g.effDropMins}m · Market Lock) | Stake ${g.smartKelly}% | ${g.footballComPath}`
       ),
     ];
     try {
@@ -364,7 +361,7 @@ export function SmartCashSection({
                   </p>
                 </div>
                 <span className="num-tabular rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-black text-slate-950 shrink-0">
-                  Stake {g.smartKelly}% ({g.stakeUnits}u)
+                  Stake {g.smartKelly}%
                 </span>
               </div>
             ))}
@@ -487,7 +484,7 @@ export function SmartCashSection({
                       <div className="flex items-center justify-between text-xs font-black">
                         <span className="text-amber-200">STAKE NOW ({m.pick})</span>
                         <span className="rounded bg-amber-400 px-2 py-0.5 text-slate-950">
-                          {g.smartKelly}% ({g.stakeUnits}u)
+                          {g.smartKelly}%
                         </span>
                       </div>
                       <p className="text-[10px] font-semibold text-sky-300">{g.footballComPath}</p>

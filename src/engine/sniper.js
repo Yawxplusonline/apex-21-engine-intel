@@ -27,7 +27,6 @@ export function buildUnifiedSniperTips({
   todayMatches = [],
   tomorrowMatches = [],
   nowMs = Date.now(),
-  bankrollNum = 1000,
   evMode = 'STANDARD', // 'STANDARD' (>=+2.0% EV tiered) | 'STRICT_5PCT' (Target = Fair x 1.05, >=+5.0% EV)
 }) {
   const strictFivePct = evMode === 'STRICT_5PCT';
@@ -229,7 +228,6 @@ export function buildUnifiedSniperTips({
       }
     }
 
-    const stakeUnits = Number(((bankrollNum * liveKelly) / 100).toFixed(1));
     const minEvGate = strictFivePct ? 5.0 : 2.0;
     const isGreenLight =
       !item.blockedByTeam &&
@@ -253,7 +251,6 @@ export function buildUnifiedSniperTips({
       liveEv,
       evBand,
       liveKelly,
-      stakeUnits,
       isGreenLight,
       meetsProbFloor,
       gap,

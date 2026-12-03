@@ -35,7 +35,6 @@ export function GreenLightSniperPanel({
   tomorrowMatches,
   nowMs,
   precomputedTips,
-  bankrollNum = 1000,
   evMode = 'STANDARD',
   onInspect,
   onNotifyToast,
@@ -56,10 +55,9 @@ export function GreenLightSniperPanel({
       todayMatches,
       tomorrowMatches,
       nowMs,
-      bankrollNum,
       evMode,
     });
-  }, [precomputedTips, todayMatches, tomorrowMatches, nowMs, bankrollNum, evMode]);
+  }, [precomputedTips, todayMatches, tomorrowMatches, nowMs, evMode]);
 
   // Automatically pick the #1 highest-EV active match for the live Dixon-Coles 5x5 Heatmap Screener
   const topSpotlightTip = useMemo(() => {
@@ -128,7 +126,7 @@ export function GreenLightSniperPanel({
 
       if (soundEnabled) playGreenLightChime();
       onNotifyToast?.(
-        `GREEN LIGHT TO STAKE: ${item.match.match} (${item.marketLabel} @ ${item.effectiveOdd.toFixed(2)} · EV +${item.liveEv}% · Kelly ${item.liveKelly}% / ${item.stakeUnits}u)`
+        `GREEN LIGHT TO STAKE: ${item.match.match} (${item.marketLabel} @ ${item.effectiveOdd.toFixed(2)} · EV +${item.liveEv}% · Kelly ${item.liveKelly}%)`
       );
       if (
         typeof window !== 'undefined' &&
@@ -137,7 +135,7 @@ export function GreenLightSniperPanel({
       ) {
         try {
           new Notification(`GREEN LIGHT: ${item.match.match}`, {
-            body: `${item.marketLabel} @ ${item.effectiveOdd.toFixed(2)} | EV +${item.liveEv}% | Quarter-Kelly ${item.liveKelly}% (${item.stakeUnits}u)`,
+            body: `${item.marketLabel} @ ${item.effectiveOdd.toFixed(2)} | EV +${item.liveEv}% | Quarter-Kelly ${item.liveKelly}%`,
           });
         } catch {
           // ignore notification errors
@@ -185,17 +183,11 @@ export function GreenLightSniperPanel({
             Auto-syncs every 30s across <span className="text-emerald-300 font-semibold">Core 1X/X2</span>,{' '}
             <span className="text-cyan-300 font-semibold">5m/10m Intervals</span>,{' '}
             <span className="text-teal-300 font-semibold">Goal Step-Down (O1.5/O0.5)</span>, and{' '}
-            <span className="text-violet-300 font-semibold">2nd-Half Highest (2H &gt; 1H)</span> using Shin-De-Vigged Dixon-Coles probabilities and auto-compounded bankroll sizing.
+            <span className="text-violet-300 font-semibold">2nd-Half Highest (2H &gt; 1H)</span> using Shin-De-Vigged Dixon-Coles probabilities and Quarter-Kelly edge gating.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start">
-          {/* Auto-Compounded Bankroll Readout (No manual input) */}
-          <span className="num-tabular inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-slate-900 px-3 py-1.5 text-[11px] text-slate-300">
-            <span className="font-bold text-slate-400">Auto-Bankroll:</span>
-            <strong className="font-black text-emerald-300">{bankrollNum}u</strong>
-          </span>
-
           {topSpotlightTip && (
             <button
               type="button"
@@ -373,7 +365,7 @@ export function GreenLightSniperPanel({
                     EV +{item.liveEv}%
                   </span>
                   <span className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-black text-slate-950">
-                    Kelly {item.liveKelly}% ({item.stakeUnits}u)
+                    Kelly {item.liveKelly}%
                   </span>
                 </div>
               </div>
@@ -455,7 +447,7 @@ export function GreenLightSniperPanel({
                       {item.blockedByTeam
                         ? '0% (Auto-Guarded)'
                         : item.liveKelly > 0
-                        ? `Kelly ${item.liveKelly}% (${item.stakeUnits}u)`
+                        ? `Kelly ${item.liveKelly}%`
                         : `0% · Gap +${item.gap.toFixed(2)}`}
                     </span>
                   </div>

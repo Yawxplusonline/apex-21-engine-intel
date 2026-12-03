@@ -59,7 +59,6 @@ export function MatchCard({
   match,
   isTomorrow = false,
   nowMs,
-  bankrollNum = 1000,
   onInspect,
   onRemove,
   actionSlot,
@@ -108,7 +107,6 @@ export function MatchCard({
   const rawKelly = blockedByTeam ? 0 : Number(match.kellyStakePct ?? 0);
   const tierCap = evPct >= 5.0 ? 3.0 : evPct >= 3.0 ? 1.5 : evPct >= 2.0 ? 1.25 : 0;
   const kellyStake = tierCap > 0 ? Number(Math.min(tierCap, rawKelly).toFixed(2)) : 0;
-  const stakeUnits = Number(((bankrollNum * kellyStake) / 100).toFixed(1));
   const targetOdd = Number(support?.targetGreenLightOdd || 1.18);
   const isGreenLight =
     !blockedByTeam &&
@@ -232,7 +230,7 @@ export function MatchCard({
                     : 'border-slate-700 bg-slate-900 text-slate-400'
                 }`}
               >
-                {kellyStake > 0 ? `Kelly ${kellyStake}% (${stakeUnits}u)` : 'NO BET'}
+                {kellyStake > 0 ? `Kelly ${kellyStake}%` : 'NO BET'}
               </span>
             </div>
           </div>
@@ -316,7 +314,7 @@ export function MatchCard({
                 }`}
               >
                 {isGreenLight
-                  ? `🟢 BET NOW · Kelly ${kellyStake}% (${stakeUnits}u)`
+                  ? `🟢 BET NOW · Kelly ${kellyStake}%`
                   : blockedByTeam
                   ? '🛑 AUTO-BLOCKED (Quality Guard)'
                   : `⏳ Auto-Watching 30s (≥ @${targetOdd.toFixed(2)})`}

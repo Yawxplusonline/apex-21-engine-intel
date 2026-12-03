@@ -4,7 +4,6 @@ import { SNIPER_CAT_BADGE_STYLE } from '../engine/sniper.js';
 
 export function BetNowSection({
   tips = [],
-  bankrollNum = 1000,
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
@@ -39,20 +38,16 @@ export function BetNowSection({
     () => Number(visibleGreen.reduce((acc, t) => acc + (t.liveKelly || 0), 0).toFixed(2)),
     [visibleGreen]
   );
-  const totalStakeUnits = useMemo(
-    () => Number(visibleGreen.reduce((acc, t) => acc + (t.stakeUnits || 0), 0).toFixed(1)),
-    [visibleGreen]
-  );
 
   async function handleCopySlip() {
     if (visibleGreen.length === 0) return;
     const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM BET NOW SLIP (${visibleGreen.length} PICKS · Bankroll ${bankrollNum}u · ${evMode === 'STRICT_5PCT' ? 'Strict +5% EV' : 'Tiered EV'})`,
+      `APEX 21-ENGINE INTEL — FOOTBALL.COM BET NOW SLIP (${visibleGreen.length} PICKS · ${evMode === 'STRICT_5PCT' ? 'Strict +5% EV' : 'Tiered EV'})`,
       ...visibleGreen.map(
         (t, idx) =>
-          `${idx + 1}. [${t.isToday ? 'TODAY' : 'TMRW'} ${t.match.time}] ${t.match.match} — ${t.marketLabel} @ ${t.effectiveOdd.toFixed(2)} | EV +${t.liveEv}% | Quarter-Kelly ${t.liveKelly}% (${t.stakeUnits}u) | ${t.footballComPath || t.categoryLabel}`
+          `${idx + 1}. [${t.isToday ? 'TODAY' : 'TMRW'} ${t.match.time}] ${t.match.match} — ${t.marketLabel} @ ${t.effectiveOdd.toFixed(2)} | EV +${t.liveEv}% | Quarter-Kelly ${t.liveKelly}% | ${t.footballComPath || t.categoryLabel}`
       ),
-      `Total Recommended Exposure: ${totalKellyPct}% (${totalStakeUnits}u) · Engine 10 Rule: Singles or max 2–3 leg slips.`,
+      `Total Recommended Exposure: ${totalKellyPct}% · Engine 10 Rule: Singles or max 2–3 leg slips.`,
     ];
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
@@ -78,7 +73,7 @@ export function BetNowSection({
               BET NOW · {allGreen.length} GREEN LIGHT{allGreen.length === 1 ? '' : 'S'} ACTIVE
             </span>
             <span className="num-tabular rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
-              Total Stake: {totalKellyPct}% ({totalStakeUnits}u / {bankrollNum}u)
+              Total Stake: {totalKellyPct}%
             </span>
             <span className="rounded-full border border-sky-500/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
               SINGLES OR MAX 2–3 LEGS
@@ -174,7 +169,7 @@ export function BetNowSection({
           <p className="text-sm font-black text-emerald-300 flex items-center justify-center gap-2">
             <ShieldCheck className="h-4 w-4" />
             {dayScope === 'TODAY'
-              ? '0 Today Games Currently Hold a Green Light — Bankroll Protected!'
+              ? '0 Today Games Currently Hold a Green Light — Risk Protected!'
               : dayScope === 'TOMORROW'
               ? '0 Tomorrow Games Currently Hold a Green Light.'
               : 'No Games Currently Hold a Green Light — Sniper Watching Every 30s!'}
@@ -269,7 +264,7 @@ export function BetNowSection({
                         Quarter-Kelly Stake
                       </p>
                       <p className="text-xs font-black text-slate-950">
-                        {item.liveKelly}% ({item.stakeUnits}u)
+                        {item.liveKelly}%
                       </p>
                     </div>
                   </div>

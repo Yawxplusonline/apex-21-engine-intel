@@ -80,7 +80,7 @@ export function AuditModal({ match, onClose }) {
             <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3">
               <p className="text-[10px] font-bold uppercase text-slate-400">Quarter-Kelly Stake</p>
               <p className="mt-1 text-sm font-black text-teal-300">
-                {match.kellyStakePct > 0 ? `${match.kellyStakePct}% Bankroll` : '0.0% (NO BET)'}
+                {match.kellyStakePct > 0 ? `${match.kellyStakePct}% Stake` : '0.0% (NO BET)'}
               </p>
               <p className="text-[10px] text-slate-400">
                 Shin z: {match.quant.shinZ ?? 0}% · +5% Target ≥@{Number((Number(match.fairOdd) * 1.05).toFixed(2))}

@@ -95,25 +95,6 @@ export default function App() {
     }
   });
 
-  // Autonomous Compounding Bankroll (1000u base + Quarter-Kelly verified settled P/L, floor 500u)
-  const bankrollStats = useMemo(() => {
-    const settled = history.filter((h) => h.status === 'WON' || h.status === 'LOST');
-    const kellyNetUnits = settled.reduce((acc, h) => {
-      const stakePct = Number(h.stakePct) > 0 ? Number(h.stakePct) : 2.0;
-      const stakeU = (stakePct / 100) * 1000;
-      if (h.status === 'WON') return acc + stakeU * Math.max(0, Number(h.odd) - 1);
-      return acc - stakeU;
-    }, 0);
-    const autoBankroll = Math.max(500, Math.round(1000 + kellyNetUnits));
-    return {
-      bankrollNum: autoBankroll,
-      kellyNetUnits: Number(kellyNetUnits.toFixed(1)),
-      settledCount: settled.length,
-    };
-  }, [history]);
-
-  const bankrollNum = bankrollStats.bankrollNum;
-
   const handleEvModeChange = useCallback((mode) => {
     setEvMode(mode);
     try {
@@ -440,10 +421,9 @@ export default function App() {
         todayMatches,
         tomorrowMatches,
         nowMs,
-        bankrollNum,
         evMode,
       }),
-    [todayMatches, tomorrowMatches, nowMs, bankrollNum, evMode]
+    [todayMatches, tomorrowMatches, nowMs, evMode]
   );
 
   const handleSyncFromBookmakers = useCallback(
@@ -547,14 +527,6 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="num-tabular inline-flex items-center gap-1.5 rounded-xl border border-teal-500/40 bg-teal-500/10 px-3 py-2 text-xs font-bold text-teal-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Auto-Bankroll: {bankrollNum}u
-              <span className="text-[10px] font-semibold text-slate-400">
-                ({bankrollStats.kellyNetUnits >= 0 ? '+' : ''}
-                {bankrollStats.kellyNetUnits}u)
-              </span>
-            </span>
             <button
               type="button"
               onClick={() => handleSyncFromBookmakers(true)}
@@ -695,7 +667,6 @@ export default function App() {
         {/* Bet Now — Dedicated Green-Light Execution Deck */}
         <BetNowSection
           tips={allSniperTips}
-          bankrollNum={bankrollNum}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}
@@ -707,7 +678,6 @@ export default function App() {
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
-          bankrollNum={bankrollNum}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
         />
@@ -718,7 +688,6 @@ export default function App() {
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           precomputedTips={allSniperTips}
-          bankrollNum={bankrollNum}
           evMode={evMode}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
@@ -930,7 +899,6 @@ export default function App() {
                   match={m}
                   isTomorrow={false}
                   nowMs={nowMs}
-                  bankrollNum={bankrollNum}
                   onInspect={setAuditMatch}
                   onRemove={handleRemoveCustomMatch}
                 />
@@ -987,7 +955,6 @@ export default function App() {
                   match={m}
                   isTomorrow={true}
                   nowMs={nowMs}
-                  bankrollNum={bankrollNum}
                   onInspect={setAuditMatch}
                   onRemove={handleRemoveCustomMatch}
                 />
@@ -1001,7 +968,6 @@ export default function App() {
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
-          bankrollNum={bankrollNum}
           onInspect={setAuditMatch}
         />
 
@@ -1010,7 +976,6 @@ export default function App() {
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
-          bankrollNum={bankrollNum}
           onInspect={setAuditMatch}
         />
 
@@ -1019,7 +984,6 @@ export default function App() {
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
-          bankrollNum={bankrollNum}
           onInspect={setAuditMatch}
         />
 
