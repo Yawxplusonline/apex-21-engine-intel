@@ -63,7 +63,6 @@ const NAV_LINKS = [
   { href: '#bet-now-over15-section', label: '⚽ Bet Now Over 1.5', highlightCyan: true },
   { href: '#bet-now-2h-goal-section', label: '⏱️ Bet Now 2H Goal', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
-  { href: '#sniper-section', label: 'Green-Light Sniper' },
 ];
 
 export default function App() {
@@ -575,6 +574,11 @@ export default function App() {
   const terminalMenuItems = useMemo(
     () => [
       {
+        id: 'SNIPER',
+        label: 'Autonomous Live Target-Odds Sniper & Compounding Quarter-Kelly Engine',
+        badge: `${allSniperTips.length} Armed`,
+      },
+      {
         id: 'PILLARS',
         label: '21-Pillar Syndicate Decision Core & Strict System-League Rules',
         badge: '21 Pillars',
@@ -631,6 +635,7 @@ export default function App() {
       },
     ],
     [
+      allSniperTips.length,
       utcToday.displayDate,
       filteredTodayMatches.length,
       dropPool.length,
@@ -706,8 +711,8 @@ export default function App() {
                   {activeTerminalItem
                     ? `Menu: ${activeTerminalItem.badge}`
                     : activeTerminal === 'ALL'
-                    ? 'Menu: All 11 Open'
-                    : 'Sections Menu (11)'}
+                    ? 'Menu: All 12 Open'
+                    : 'Sections Menu (12)'}
                 </span>
                 {headerMenuOpen ? (
                   <ChevronUp className="h-3.5 w-3.5" />
@@ -723,7 +728,7 @@ export default function App() {
                 >
                   <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-800">
                     <span className="text-[10px] font-black uppercase tracking-wider text-sky-300">
-                      Terminals, Feeds &amp; Intel Menu (11 Sections)
+                      Terminals, Feeds &amp; Intel Menu (12 Sections)
                     </span>
                     {activeTerminal !== 'NONE' && (
                       <button
@@ -778,7 +783,7 @@ export default function App() {
                           : 'border border-sky-500/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20'
                       }`}
                     >
-                      Expand All 11 Sections
+                      Expand All 12 Sections
                     </button>
                     <button
                       type="button"
@@ -1044,18 +1049,7 @@ export default function App() {
           onNotifyToast={showToast}
         />
 
-        {/* Live Target-Odds Sniper & Green-Light Stake Trigger */}
-        <GreenLightSniperPanel
-          todayMatches={todayMatches}
-          tomorrowMatches={tomorrowMatches}
-          nowMs={nowMs}
-          precomputedTips={allSniperTips}
-          evMode={evMode}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
-
-        {/* Dropdown Hub Bar for All 11 Analytical, Feed, Terminal & Ledger Sections */}
+        {/* Dropdown Hub Bar for All 12 Analytical, Sniper, Feed, Terminal & Ledger Sections */}
         <section
           id="terminals-dropdown-hub"
           ref={terminalsHubRef}
@@ -1065,12 +1059,12 @@ export default function App() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full border border-sky-400/45 bg-sky-500/15 px-2.5 py-0.5 text-[10.5px] font-black uppercase tracking-wider text-sky-300">
-                  SECTIONS DROPDOWN MENU · 11 TERMINALS &amp; FEEDS
+                  SECTIONS DROPDOWN MENU · 12 TERMINALS &amp; FEEDS
                 </span>
                 {activeTerminal !== 'NONE' && (
                   <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-300">
                     {activeTerminal === 'ALL'
-                      ? 'Showing All 11 Sections'
+                      ? 'Showing All 12 Sections'
                       : `Active: ${activeTerminalItem?.badge || activeTerminal}`}
                   </span>
                 )}
@@ -1078,10 +1072,10 @@ export default function App() {
               <h2 className="mt-1.5 text-sm font-black text-white sm:text-base flex items-center gap-2">
                 <Layers className="h-4 w-4 text-sky-400 shrink-0" />
                 {activeTerminal === 'ALL'
-                  ? 'All 11 Analytical Terminals, Feeds & Ledger Expanded'
+                  ? 'All 12 Analytical Terminals, Sniper, Feeds & Ledger Expanded'
                   : activeTerminalItem
                   ? activeTerminalItem.label
-                  : 'Terminals, Feeds & Intel Dropdown Menu (Select Any Section to View)'}
+                  : 'Terminals, Sniper & Intel Dropdown Menu (Select Any Section to View)'}
               </h2>
             </div>
 
@@ -1095,7 +1089,7 @@ export default function App() {
                   className="inline-flex items-center gap-2 rounded-xl bg-sky-400 px-3.5 py-2 text-xs font-black text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-300 cursor-pointer"
                 >
                   <Layers className="h-3.5 w-3.5" />
-                  <span>Choose Section (11)</span>
+                  <span>Choose Section (12)</span>
                   {hubMenuOpen ? (
                     <ChevronUp className="h-3.5 w-3.5" />
                   ) : (
@@ -1145,7 +1139,7 @@ export default function App() {
                         onClick={() => handleSelectTerminal('ALL')}
                         className="flex-1 rounded-xl border border-sky-500/35 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-extrabold text-sky-300 hover:bg-sky-500/20 cursor-pointer"
                       >
-                        Expand All 11 Sections
+                        Expand All 12 Sections
                       </button>
                       <button
                         type="button"
@@ -1174,13 +1168,26 @@ export default function App() {
 
           {activeTerminal === 'NONE' && (
             <p className="text-xs text-slate-400">
-              All 11 analytical sections (21-Pillar Core, Engine 5, Verified Targets, Today&apos;s Games, Steam Forensics Scan, Tomorrow&apos;s Games, 5-Min Interval, Step-Down Radar, 2H&gt;1H Terminal, Trap Radar, and Win/Loss Ledger) are neatly organized inside the{' '}
-              <strong className="text-sky-300">Sections Menu (11)</strong> dropdown above — click any section to open it instantly.
+              All 12 analytical &amp; sniper sections (Autonomous Odds Sniper, 21-Pillar Core, Engine 5, Verified Targets, Today&apos;s Games, Steam Forensics Scan, Tomorrow&apos;s Games, 5-Min Interval, Step-Down Radar, 2H&gt;1H Terminal, Trap Radar, and Win/Loss Ledger) are neatly organized inside the{' '}
+              <strong className="text-sky-300">Sections Menu (12)</strong> dropdown above — click any section to open it instantly.
             </p>
           )}
         </section>
 
-        {/* 1. League Rules & 21-Pillar Overview */}
+        {/* 1. Autonomous Live Target-Odds Sniper & Compounding Quarter-Kelly Engine */}
+        {showSection('SNIPER') && (
+        <GreenLightSniperPanel
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          nowMs={nowMs}
+          precomputedTips={allSniperTips}
+          evMode={evMode}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+        )}
+
+        {/* 2. League Rules & 21-Pillar Overview */}
         {showSection('PILLARS') && (
         <section id="pillars-section" className="glass-panel rounded-2xl p-5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
