@@ -2,6 +2,7 @@ import {
   ALLOWED_SYSTEM_LEAGUE_IDS,
   ELITE_STREAK_CLUBS,
   FEDERATION_PROFILES,
+  FIERCE_DERBIES,
   LEAGUES,
   OVER_05_STEPDOWN_CLUBS,
   OVER_15_STEPDOWN_CLUBS,
@@ -217,6 +218,25 @@ export function evaluateProbationRequalification(match, probationMap) {
     xgDiff,
     oppXg,
   };
+}
+
+export function detectFierceDerby(matchName = '') {
+  const parts = String(matchName || '').split(/\s+vs\s+/i);
+  const home = (parts[0] || '').trim();
+  const away = (parts[1] || '').trim();
+  if (!home || !away) return { isDerby: false, name: null, reason: null };
+  for (const d of FIERCE_DERBIES) {
+    const ab = d.a.test(home) && d.b.test(away);
+    const ba = d.a.test(away) && d.b.test(home);
+    if (ab || ba) {
+      return {
+        isDerby: true,
+        name: d.name,
+        reason: `Fierce Local Derby Volatility (${d.name}): elevated red-card, penalty & H2H bogey-team upset risk`,
+      };
+    }
+  }
+  return { isDerby: false, name: null, reason: null };
 }
 
 export function isVerifiedTargetTeam(name) {
@@ -638,6 +658,22 @@ export function buildAnalyzedSystemMatch(raw) {
     }
   }
 
+  // Fierce Local Derby & Short-Turnaround (<96h) Volatility Calibration
+  const derbyGuard = detectFierceDerby(raw.match || `${homeTeam} vs ${awayTeam}`);
+  const backedRestCheck = pick === 'X2' ? restHoursA : restHoursH;
+  const shortTurnaround96h = backedRestCheck !== null && backedRestCheck < 96;
+
+  if ((pick === '1X' || pick === 'X2') && derbyGuard.isDerby) {
+    // Apply realistic 3.5% derby volatility hair-cut (elevated red-card, penalty & H2H upset variance)
+    modelProb = Number(Math.max(0.4, modelProb - 0.035).toFixed(4));
+    fairOdd = Number((1 / Math.max(0.05, modelProb)).toFixed(2));
+  }
+  if ((pick === '1X' || pick === 'X2') && shortTurnaround96h && (derbyGuard.isDerby || pickOdd < 1.25)) {
+    // Apply 2.5% short-turnaround fatigue hair-cut when playing <96h after a midweek match
+    modelProb = Number(Math.max(0.4, modelProb - 0.025).toFixed(4));
+    fairOdd = Number((1 / Math.max(0.05, modelProb)).toFixed(2));
+  }
+
   const evPct = computeExpectedValue(modelProb, pickOdd);
   const kellyStakePct = computeQuarterKellyStake(modelProb, pickOdd, 1.16);
   const modelProbPct = Number((modelProb * 100).toFixed(1));
@@ -720,8 +756,10 @@ export function buildAnalyzedSystemMatch(raw) {
   const hasFatigueRisk =
     context === 'FATIGUE' ||
     teamIntel.e13TeamFail ||
-    (pick === '1X' && restHoursH !== null && restHoursH < 64) ||
-    (pick === 'X2' && ((restHoursA !== null && restHoursA < 64) || (awayTravelKm !== null && awayTravelKm > 2000)));
+    (pick === '1X' && restHoursH !== null && (restHoursH < 64 || (restHoursH < 96 && (derbyGuard.isDerby || pickOdd < 1.25)))) ||
+    (pick === 'X2' &&
+      ((restHoursA !== null && (restHoursA < 64 || (restHoursA < 96 && (derbyGuard.isDerby || pickOdd < 1.25)))) ||
+        (awayTravelKm !== null && awayTravelKm > 2000)));
 
   const severeWeather = Boolean(
     weather && (weather.precipMm >= 4.0 || weather.windKmh >= 35 || weather.elevationM >= 2000)
@@ -788,7 +826,13 @@ export function buildAnalyzedSystemMatch(raw) {
     isSlowStart && (earlyH >= 12 || earlyA >= 12)
       ? 'FAIL'
       : 'PASS';
-  const e7Vote = refStats ? (highCardRef ? 'FAIL' : 'PASS') : 'NEUTRAL';
+  const e7Vote = derbyGuard.isDerby
+    ? 'FAIL'
+    : refStats
+    ? highCardRef
+      ? 'FAIL'
+      : 'PASS'
+    : 'NEUTRAL';
   const e8Vote = offPitch ? (extremeTurmoil ? 'FAIL' : 'PASS') : 'NEUTRAL';
   const e9Vote = pickOdd < 1.16 || context === 'TRAP' || evPct < 0 ? 'FAIL' : 'PASS';
   const e10Vote = kellyStakePct > 0 ? 'PASS' : 'FAIL';
@@ -941,12 +985,19 @@ export function buildAnalyzedSystemMatch(raw) {
     },
     {
       id: 'E7',
-      name: 'Referee Profiling',
+      name: 'Referee & Derby Volatility',
       scope: 'MATCH',
-      target: 'Match Official',
+      target: derbyGuard.isDerby ? derbyGuard.name : 'Match Official',
       vote: e7Vote,
-      reason: e7Vote === 'FAIL' ? 'Against Match Official: High foul/card tempo-killer referee profile' : '',
-      note: refStats
+      reason:
+        e7Vote === 'FAIL'
+          ? derbyGuard.isDerby
+            ? derbyGuard.reason
+            : 'Against Match Official: High foul/card tempo-killer referee profile'
+          : '',
+      note: derbyGuard.isDerby
+        ? `⚠️ ${derbyGuard.name}: −3.5% derby volatility hair-cut applied (red-card & penalty upset guard)`
+        : refStats
         ? `${refStats.name} · Avg ${refStats.avgCards} cards, ${refStats.avgFouls} fouls, ${(refStats.penRate * 100).toFixed(0)}% pen/g (${refStats.style})`
         : 'Awaiting referee assignment',
     },
@@ -1415,6 +1466,7 @@ export function buildAnalyzedSystemMatch(raw) {
     openPickOdd,
     steamPct,
     steamForensics,
+    derbyGuard,
     smartCash,
     consensus,
     passCount,

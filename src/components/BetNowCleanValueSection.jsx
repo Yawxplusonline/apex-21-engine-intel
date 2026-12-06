@@ -57,6 +57,10 @@ export function BetNowCleanValueSection({
       const isTrapRadarClean = trapAudit.verdict === 'CLEAN VALUE';
       if (!isCleanTier && !isTrapRadarClean) continue;
 
+      // Block Fierce Local Derby 1X/X2 volatility traps & structural team-fail matches
+      if (m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2')) continue;
+      if ((m.tipSupport?.teamFails?.length ?? 0) > 0) continue;
+
       const probation = evaluateProbationRequalification(m, probationMap);
       const isBlockedByProbation = probation.onProbation && !probation.cleared;
 

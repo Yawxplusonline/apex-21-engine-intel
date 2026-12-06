@@ -93,8 +93,8 @@ export const TEAM_PROFILES = [
       strength: 'St. James\' Park overwhelms continental sides unused to EPL physicality.',
       weakness: 'Struggles to control possession away in Europe; naive away management.',
     },
-    bestAction: 'Strong Home 1X (TOP PICK tier); avoid Away straight wins.',
-    flags: { homeFortressAwayFragile: true, intlAwayFragile: true },
+    bestAction: 'Strong Home 1X on full rest (≥96h); skip heated derbies & 2-game weeks.',
+    flags: { homeFortressAwayFragile: true, intlAwayFragile: true, twoGameWeekFade: true },
   },
   {
     name: 'Tottenham Hotspur',
@@ -1519,6 +1519,12 @@ export function buildMatchTeamIntel({
         `Post-Continental Watch (${backedName} on ${backedRest}h rest): Monitor XI rotation & protect via 1X/X2.`
       );
     }
+  }
+  if (bf.twoGameWeekFade && backedRest !== null && backedRest < 96) {
+    e13Warnings.push(
+      `2-Game-Week Fatigue Guard (${backedName} on ${backedRest}h rest < 96h): Midfield legs fade after midweek fixtures.`
+    );
+    e13TeamFail = true;
   }
   if (scope.isDomesticCup && bf.cupRotationRisk) {
     e13Warnings.push(

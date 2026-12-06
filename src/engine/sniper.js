@@ -44,11 +44,14 @@ export function buildUnifiedSniperTips({
     const probation = evaluateProbationRequalification(m, probationMap);
     const blockedByProbation = probation.onProbation && !probation.cleared;
     const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
+    const isDerbyTrap = Boolean(m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2'));
     const isRlmOrCrashed = Boolean(m.steamForensics?.isCrashedBottom) || Number(m.steamPct ?? 0) < -2.5;
     const isHighJuice = Number(m.overround ?? 105) > 108.5;
 
     const matchGuardReason = blockedByProbation
       ? `PROBATION (${probation.gatesPassed}/${probation.gatesTotal} GATES)`
+      : isDerbyTrap
+      ? `DERBY GUARD (${m.derbyGuard.name})`
       : isCupOrTrap
       ? 'CUP / TRAP GUARD'
       : isRlmOrCrashed
@@ -660,6 +663,7 @@ export function buildOddsBandBetNowDecks({
     const steamPct = Number(m.steamPct ?? 0);
     const isAwayPick = m.pick === 'X2';
     const isRlmBlocked = isAwayPick ? steamPct < -1.0 : steamPct < -2.5;
+    const isDerbyTrap = Boolean(m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2'));
 
     const isPriorityMarket =
       m.pick === '1X' || (m.league === 'denmark2' && m.pick === 'Over 1.5 Goals');
@@ -672,6 +676,7 @@ export function buildOddsBandBetNowDecks({
     const universalBlocked =
       blockedByProbation ||
       teamFailsCount > 0 ||
+      isDerbyTrap ||
       isCupOrTrap ||
       isCrashed ||
       isHighJuice ||
@@ -682,6 +687,8 @@ export function buildOddsBandBetNowDecks({
     let targetOdd = Number(Math.max(1.16, fairOdd * (strictFivePct ? 1.05 : 1.02)).toFixed(2));
     let guardReason = blockedByProbation
       ? `SERIOUS ANALYSIS LOCK (${probation.gatesPassed}/${probation.gatesTotal})`
+      : isDerbyTrap
+      ? `DERBY VOLATILITY GUARD (${m.derbyGuard.name})`
       : teamFailsCount > 0
       ? `${teamFailsCount} TEAM FAIL(S)`
       : isCupOrTrap
@@ -696,15 +703,16 @@ export function buildOddsBandBetNowDecks({
 
     if (!universalBlocked) {
       if (bandKey === 'sweetSpot') {
-        const minProb = isAwayPick ? 0.8 : 0.76;
-        const minEv = strictFivePct ? 5.0 : isAwayPick ? 1.0 : 0.0;
+        // Raised Sweet Spot floor: minimum >= +1.5% EV (eliminates razor-thin +0.09% / 0.25% stake noise)
+        const minProb = isAwayPick ? 0.8 : 0.78;
+        const minEv = strictFivePct ? 5.0 : 1.5;
         targetOdd = Number(
           Math.max(1.16, Math.ceil(((1 + minEv / 100) / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
         );
         const rawQk = computeQuarterKellyStake(modelProb, odd, 1.16);
-        const cap = liveEv >= 5.0 ? 3.0 : liveEv >= 3.0 ? 1.5 : liveEv >= 1.0 ? 1.25 : 1.0;
-        liveKelly = rawQk > 0 ? Number(Math.min(cap, rawQk).toFixed(2)) : liveEv >= 0 ? 1.0 : 0;
-        qualified = modelProb >= minProb && liveEv >= minEv && liveKelly > 0;
+        const cap = liveEv >= 5.0 ? 3.0 : liveEv >= 3.0 ? 1.5 : 1.25;
+        liveKelly = rawQk > 0 ? Number(Math.min(cap, rawQk).toFixed(2)) : liveEv >= minEv ? 1.0 : 0;
+        qualified = modelProb >= minProb && liveEv >= minEv && liveKelly >= 1.0;
       } else if (bandKey === 'short') {
         targetOdd = Number(
           Math.max(1.04, Math.ceil((1 / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
@@ -898,10 +906,12 @@ export function buildTieredEvBandDecks({
     const steamPct = Number(m.steamPct ?? 0);
     const isAwayPick = m.pick === 'X2';
     const isRlmBlocked = isAwayPick ? steamPct < -1.0 : steamPct < -2.5;
+    const isDerbyTrap = Boolean(m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2'));
 
     const universalBlocked =
       blockedByProbation ||
       teamFailsCount > 0 ||
+      isDerbyTrap ||
       isCupOrTrap ||
       isCrashed ||
       isHighJuice ||
@@ -1200,9 +1210,10 @@ export function buildLegsSlipsDecks({
     if (probation.onProbation && !probation.cleared) continue;
 
     const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
+    const isDerbyTrap = Boolean(m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2'));
     const isCrashed = Boolean(m.steamForensics?.isCrashedBottom);
     const isHighJuice = Number(m.overround ?? 105) > 108.5;
-    if (isCupOrTrap || isCrashed || isHighJuice) continue;
+    if (isCupOrTrap || isDerbyTrap || isCrashed || isHighJuice) continue;
 
     const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
     const steamPct = Number(m.steamPct ?? 0);

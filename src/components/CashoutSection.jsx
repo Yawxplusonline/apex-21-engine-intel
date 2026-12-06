@@ -62,6 +62,26 @@ export function CashoutSection({
           : computeExpectedValue(modelProb, effectiveOdd);
       const evBand = raw.evBand || classifyEvBand(liveEv);
       const liveKelly = Number(raw.liveKelly ?? 0);
+
+      // CASHOUT Institutional Quality Floor:
+      // 1) Block Fierce Local Derby 1X/X2 traps unless extreme deep value (EV >= +5% & Prob >= 88%)
+      const isDcMarket = normMarket === '1X' || normMarket === 'X2';
+      if (isDcMarket && m.derbyGuard?.isDerby && !(liveEv >= 5.0 && modelProb >= 0.88)) return;
+
+      // 2) Require >= 74% Dixon-Coles win probability (blocks 67% coin flips)
+      if (modelProb < 0.74) return;
+
+      // 3) Require zero structural team fails (E1/E3/E4/E8/E11/E12/E13 fatigue/E18) on DC plays
+      if (isDcMarket && (m.tipSupport?.teamFails?.length ?? 0) > 0) return;
+
+      // 4) Block razor-thin EV noise (+0.09% / 0.25% stake):
+      //    - Odds >= 1.16 must have genuine EV >= +1.50% AND Stake >= 1.0%
+      //    - Short (<1.16) bankers must be ultra-high-probability (>= 88%) non-derby locks
+      if (effectiveOdd >= 1.16) {
+        if (liveEv < 1.5 || liveKelly < 1.0) return;
+      } else {
+        if (modelProb < 0.88) return;
+      }
       const footballComPath =
         raw.footballComPath ||
         (normMarket === 'Over 1.5 Goals'
@@ -289,9 +309,9 @@ export function CashoutSection({
             CASHOUT — All Target-Hit Games Ready to Stake
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Automatically pulls every game that has hit its target price across all{' '}
-            <span className="text-emerald-300 font-bold">11 Bet Now, EV-Band, Clean Value, Odds-Band, Over 1.5 &amp; 2H Goal</span>{' '}
-            decks — multi-deck confluence picks rise to the top with zero manual input.
+            Automatically pulls every high-conviction target-hit game across all{' '}
+            <span className="text-emerald-300 font-bold">11 execution decks</span> — strictly enforcing the{' '}
+            <span className="text-white font-semibold">Fierce Derby Guard, Midweek &lt;96h Fatigue Shield, ≥+1.5% EV Floor (≥1.16), ≥88% Short Banker Floor, and 8-Gate Lost-Game Lock</span>.
           </p>
         </div>
 
