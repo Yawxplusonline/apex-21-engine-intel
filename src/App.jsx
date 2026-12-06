@@ -59,8 +59,8 @@ import { HistoryLedgerSection } from './components/HistoryLedgerSection.jsx';
 import { AuditModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
-  { href: '#cashout-section', label: '🏆 CASHOUT', highlight: true },
   { href: '#bet-now-dropdown-hub', label: '🟢 Bet Now (10)', highlight: true },
+  { href: '#cashout-section', label: '🏆 CASHOUT', highlight: true },
   { href: '#bet-now-clean-value-section', label: '✨ Bet Now Clean Value', highlight: true },
   { href: '#legs-slips-section', label: '🎟️ Legs Slips (2/3/4/10/15)', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
@@ -1183,21 +1183,7 @@ export default function App() {
           </div>
         </section>
 
-        {/* CASHOUT — Unified Master Section: Every Target-Hit Game Across All 11 Bet Now Decks */}
-        <CashoutSection
-          sniperTips={allSniperTips}
-          evBandDecks={evBandDecks}
-          oddsBandDecks={oddsBandDecks}
-          over15Deck={over15Deck}
-          secondHalfGoalDeck={secondHalfGoalDeck}
-          todayMatches={todayMatches}
-          tomorrowMatches={tomorrowMatches}
-          probationMap={probationMap}
-          nowMs={nowMs}
-          onInspect={setAuditMatch}
-        />
-
-        {/* Bet Now Dropdown Menu Hub (10 Bet Now Execution Decks) */}
+        {/* Bet Now Dropdown Menu Hub (10 Bet Now Execution Decks — Directly Above CASHOUT) */}
         <section
           id="bet-now-dropdown-hub"
           ref={betNowHubRef}
@@ -1220,7 +1206,7 @@ export default function App() {
                 Bet Now — Individual Execution Decks Dropdown
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                All target-hit winners are already unified in <strong className="text-emerald-300">CASHOUT</strong> above. Open any of the 10 Bet Now, EV-Band, Odds-Band, Over 1.5, or 2H Goal decks on demand below.
+                All target-hit winners are unified in <strong className="text-emerald-300">CASHOUT</strong> directly below. Open any of the 10 Bet Now, EV-Band, Odds-Band, Over 1.5, or 2H Goal decks on demand here.
               </p>
             </div>
 
@@ -1474,6 +1460,20 @@ export default function App() {
             onNotifyToast={showToast}
           />
         )}
+
+        {/* CASHOUT — Unified Master Section: Every Target-Hit Game Across All 11 Bet Now Decks */}
+        <CashoutSection
+          sniperTips={allSniperTips}
+          evBandDecks={evBandDecks}
+          oddsBandDecks={oddsBandDecks}
+          over15Deck={over15Deck}
+          secondHalfGoalDeck={secondHalfGoalDeck}
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          probationMap={probationMap}
+          nowMs={nowMs}
+          onInspect={setAuditMatch}
+        />
 
         {/* Bet Now Clean Value — Dedicated All Clean Value Tips Execution Deck */}
         <BetNowCleanValueSection
