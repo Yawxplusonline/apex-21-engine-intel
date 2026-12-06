@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Eye, Flame, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Clock, Eye, Flame, ShieldCheck } from 'lucide-react';
 import { getMatchPhase } from '../engine/analyzer.js';
 
 export function BetNowOver15Section({
@@ -60,6 +60,11 @@ export function BetNowOver15Section({
             <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
               PROFITABLE ODDS ≥ @1.18 · +EV ONLY
             </span>
+            {visibleWatchlist.length > 0 && (
+              <span className="num-tabular rounded-full border border-rose-500/45 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-200">
+                Waiting Price (Red): {visibleWatchlist.length}
+              </span>
+            )}
           </div>
           <h2 className="mt-2 text-lg font-black text-white sm:text-xl flex items-center gap-2">
             <Flame className="h-5 w-5 text-cyan-400 shrink-0" />
@@ -146,16 +151,14 @@ export function BetNowOver15Section({
         </div>
       </div>
 
-      {/* Qualified Over 1.5 Profitable-Odds Cards */}
-      {visibleQualified.length === 0 ? (
+      {/* Qualified Over 1.5 (GREEN — Ready to Stake) + Watchlist (RED — Waiting for Target Value Price, Auto-Turns Green) */}
+      {visibleQualified.length === 0 && (!showWatchlist || visibleWatchlist.length === 0) ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5 text-center space-y-2">
-          <p className="text-sm font-black text-cyan-300 flex items-center justify-center gap-2">
+          <p className="text-sm font-black text-emerald-300 flex items-center justify-center gap-2">
             <ShieldCheck className="h-4 w-4" />
             {dayScope === 'TODAY'
               ? '0 Today Matches Currently Clear the Profitable Over 1.5 Odds Floor (≥@1.18 +EV)'
-              : dayScope === 'TOMORROW'
-              ? '0 Tomorrow Matches Currently Clear the Profitable Over 1.5 Odds Floor (≥@1.18 +EV)'
-              : '0 Matches Currently Clear All Profitable Over 1.5 Gates — Auto-Monitoring Every 30s!'}
+              : '0 Tomorrow Matches Currently Clear the Profitable Over 1.5 Odds Floor (≥@1.18 +EV)'}
           </p>
           <p className="text-xs text-slate-400">
             Short-priced <strong className="text-white">@1.05–@1.17</strong> or negative-EV Over 1.5 lines are strictly excluded to protect profitability.
@@ -163,172 +166,243 @@ export function BetNowOver15Section({
               <button
                 type="button"
                 onClick={() => setShowWatchlist(true)}
-                className="ml-2 font-bold text-cyan-300 underline hover:text-cyan-200 cursor-pointer"
+                className="ml-2 font-bold text-rose-300 underline hover:text-rose-200 cursor-pointer"
               >
-                Inspect {visibleWatchlist.length} High-xG Watchlist Match(es) Waiting for Live Drift →
+                Show {visibleWatchlist.length} Red Watchlist Match(es) Waiting for Target Price →
               </button>
             )}
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-          {visibleQualified.map((item) => {
-            const m = item.match;
-            const scopeLabel = m.teamIntel?.scope?.shortLabel || 'DOMESTIC LEAGUE';
-            return (
-              <div
-                key={item.key}
-                className="rounded-2xl border border-cyan-400/55 bg-slate-950/90 p-4 space-y-3 shadow-lg shadow-cyan-950/35 flex flex-col justify-between"
-              >
-                <div className="space-y-2">
-                  {/* Top Badges */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 text-[9px] font-black text-cyan-200">
-                        OVER 1.5 GOALS
-                      </span>
-                      <span className="rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
-                        {item.isToday ? 'TODAY' : 'TMRW'} · {m.time}
-                      </span>
-                    </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-cyan-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
-                      <CheckCircle2 className="h-3 w-3" />
-                      BET NOW O1.5
-                    </span>
-                  </div>
+        <div className="space-y-3">
+          {visibleQualified.length === 0 && showWatchlist && visibleWatchlist.length > 0 && (
+            <div className="rounded-xl border border-rose-500/35 bg-rose-950/25 px-4 py-2.5 text-xs text-rose-100 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold">
+                0 Green Ready Cards Yet — {visibleWatchlist.length} {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Over 1.5 Game(s) Armed in <strong className="text-rose-300">RED</strong> Below (Auto-Turns <strong className="text-emerald-300">GREEN</strong> at Target Price)
+              </span>
+              <span className="text-[11px] text-rose-200/80">Auto-Scanning Live Odds Every 30s</span>
+            </div>
+          )}
 
-                  {/* Match & League */}
-                  <div>
-                    <h3 className="text-sm font-black text-white leading-snug">{m.match}</h3>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      {m.leagueLabel} · <span className="text-slate-300 font-semibold">{scopeLabel}</span>
-                    </p>
-                  </div>
-
-                  {/* Actionable Profitable Odds Callout */}
-                  <div className="rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-2.5 space-y-1">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
-                      Profitable Over 1.5 Entry
-                    </p>
-                    <div className="num-tabular flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-black text-white">{item.marketLabel}</span>
-                      <span className="text-base font-black text-cyan-300">
-                        @{item.effectiveOdd.toFixed(2)}
-                      </span>
-                    </div>
-                    <p className="num-tabular text-[10px] text-cyan-100/85">
-                      Model {item.modelProbPct}% (Fair @{item.fairOdd.toFixed(2)}) · xG {item.combinedXg} vs Mkt {item.marketTotalXg}
-                    </p>
-                    <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
-                      {item.footballComPath}
-                    </p>
-                  </div>
-
-                  {/* Qualification Signal Tags */}
-                  {item.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {item.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-md border border-slate-700/80 bg-slate-900/90 px-1.5 py-0.5 text-[9px] font-bold text-slate-300"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* EV & Quarter-Kelly Footer */}
-                <div className="space-y-2.5">
-                  <div className="num-tabular grid grid-cols-2 gap-2 text-center">
-                    <div className="rounded-xl border border-emerald-500/35 bg-slate-900/90 py-1.5 px-2">
-                      <p className="text-[9px] font-bold uppercase text-slate-400">
-                        {item.evBand?.label || 'Expected Value'}
-                      </p>
-                      <p className="text-xs font-black text-emerald-300">EV +{item.liveEv}%</p>
-                    </div>
-                    <div className="rounded-xl border border-cyan-400/60 bg-cyan-400 py-1.5 px-2">
-                      <p className="text-[9px] font-extrabold uppercase text-slate-950/80">
-                        Quarter-Kelly Stake
-                      </p>
-                      <p className="text-xs font-black text-slate-950">{item.liveKelly}%</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-cyan-300">
-                      <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                      AUTO-PRICED · ZERO TRAPS
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onInspect(m)}
-                      className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 cursor-pointer"
-                    >
-                      21E Audit →
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* High-xG Watchlist Games Playing Today / Tomorrow */}
-      {showWatchlist && visibleWatchlist.length > 0 && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-950/85 p-4 space-y-2.5">
-          <p className="text-[11px] font-black uppercase tracking-wider text-cyan-300">
-            High-xG Over 1.5 Watchlist — {dayScope === 'TODAY' ? 'Playing Today' : 'Playing Tomorrow'} ({visibleWatchlist.length}) · Wait for Live 15&apos;–25&apos; (0–0) Price Drift to Target
-          </p>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 text-xs">
-            {visibleWatchlist.map((item) => {
-              const phase = getMatchPhase(item.match, nowMs);
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            {/* GREEN CARDS — Target Value Price Hit · Ready to Stake */}
+            {visibleQualified.map((item) => {
+              const m = item.match;
+              const scopeLabel = m.teamIntel?.scope?.shortLabel || 'DOMESTIC LEAGUE';
+              const phase = getMatchPhase(m, nowMs);
               const isLiveNow = item.isToday && phase.phase === 'LIVE';
               return (
                 <div
-                  key={`wl-${item.key}`}
-                  className={`rounded-xl border p-3 space-y-1.5 ${
-                    isLiveNow
-                      ? 'border-rose-500/45 bg-rose-950/20'
-                      : 'border-slate-800 bg-slate-900/75'
-                  }`}
+                  key={item.key}
+                  className="rounded-2xl border-2 border-emerald-400/65 bg-gradient-to-br from-emerald-950/30 via-slate-950/90 to-teal-950/20 p-4 space-y-3 shadow-lg shadow-emerald-950/40 flex flex-col justify-between transition-colors duration-300"
                 >
-                  <div className="flex items-center justify-between gap-1 text-[10px]">
-                    {isLiveNow ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-400/50 px-2 py-0.5 font-black text-rose-300">
-                        <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-ping" />
-                        {phase.label}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded border border-emerald-400/55 bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-black text-emerald-200">
+                          OVER 1.5 GOALS
+                        </span>
+                        {isLiveNow ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 border border-emerald-400/50 px-1.5 py-0.5 text-[10px] font-black text-emerald-200">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
+                            {phase.label}
+                          </span>
+                        ) : (
+                          <span className="rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
+                            {item.isToday ? 'TODAY' : 'TMRW'} · {m.time}
+                          </span>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
+                        <CheckCircle2 className="h-3 w-3" />
+                        BET NOW O1.5
                       </span>
-                    ) : (
-                      <span className="font-bold text-cyan-300">
-                        {item.isToday ? `PLAYING TODAY · ${item.match.time}` : `TMRW · ${item.match.time}`}
-                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-sm font-black text-white leading-snug">{m.match}</h3>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        {m.leagueLabel} · <span className="text-slate-300 font-semibold">{scopeLabel}</span>
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3 py-2.5 space-y-1">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                        Profitable Over 1.5 Entry · Ready to Stake
+                      </p>
+                      <div className="num-tabular flex items-baseline justify-between gap-2">
+                        <span className="text-sm font-black text-white">{item.marketLabel}</span>
+                        <span className="text-base font-black text-emerald-300">
+                          @{item.effectiveOdd.toFixed(2)}
+                        </span>
+                      </div>
+                      <p className="num-tabular text-[10px] text-emerald-100/85">
+                        Model {item.modelProbPct}% (Fair @{item.fairOdd.toFixed(2)}) · xG {item.combinedXg} vs Mkt {item.marketTotalXg}
+                      </p>
+                      <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
+                        {item.footballComPath}
+                      </p>
+                    </div>
+
+                    {item.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {item.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-md border border-slate-700/80 bg-slate-900/90 px-1.5 py-0.5 text-[9px] font-bold text-slate-300"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
                     )}
-                    <span className="num-tabular font-bold text-amber-300">
-                      Wait ≥ @{item.targetOdd.toFixed(2)}
-                    </span>
                   </div>
-                  <p className="font-extrabold text-white truncate">{item.match.match}</p>
-                  <p className="text-[10px] text-slate-400 truncate">{item.match.leagueLabel}</p>
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-                    <p className="num-tabular text-[10px] text-slate-300">
-                      Now @{item.effectiveOdd.toFixed(2)} · Model {item.modelProbPct}% · xG {item.combinedXg} · EV{' '}
-                      {item.liveEv >= 0 ? '+' : ''}
-                      {item.liveEv}%
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onInspect(item.match)}
-                      className="text-[10px] font-bold text-cyan-300 hover:text-cyan-200 shrink-0 cursor-pointer"
-                    >
-                      21E Audit →
-                    </button>
+
+                  <div className="space-y-2.5">
+                    <div className="num-tabular grid grid-cols-2 gap-2 text-center">
+                      <div className="rounded-xl border border-emerald-500/35 bg-slate-900/90 py-1.5 px-2">
+                        <p className="text-[9px] font-bold uppercase text-slate-400">
+                          {item.evBand?.label || 'Expected Value'}
+                        </p>
+                        <p className="text-xs font-black text-emerald-300">EV +{item.liveEv}%</p>
+                      </div>
+                      <div className="rounded-xl border border-emerald-400/60 bg-emerald-400 py-1.5 px-2">
+                        <p className="text-[9px] font-extrabold uppercase text-slate-950/80">
+                          Quarter-Kelly Stake
+                        </p>
+                        <p className="text-xs font-black text-slate-950">{item.liveKelly}%</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80">
+                      <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        TARGET HIT · READY TO STAKE
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onInspect(m)}
+                        className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                      >
+                        21E Audit →
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
             })}
+
+            {/* RED FULL-SIZE WATCHLIST CARDS — Waiting for Target Value Price (Auto-Turns Green When Target Hit) */}
+            {showWatchlist &&
+              visibleWatchlist.map((item) => {
+                const m = item.match;
+                const scopeLabel = m.teamIntel?.scope?.shortLabel || 'DOMESTIC LEAGUE';
+                const phase = getMatchPhase(m, nowMs);
+                const isLiveNow = item.isToday && phase.phase === 'LIVE';
+                return (
+                  <div
+                    key={`wl-${item.key}`}
+                    data-watchlist-card="true"
+                    className="rounded-2xl border-2 border-rose-500/65 bg-gradient-to-br from-rose-950/40 via-slate-950/90 to-red-950/25 p-4 space-y-3 shadow-lg shadow-rose-950/40 flex flex-col justify-between transition-colors duration-300"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded border border-rose-400/55 bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-black text-rose-200">
+                            OVER 1.5 GOALS
+                          </span>
+                          {isLiveNow ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-rose-500/25 border border-rose-400/60 px-1.5 py-0.5 text-[10px] font-black text-rose-200">
+                              <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-ping" />
+                              {phase.label}
+                            </span>
+                          ) : (
+                            <span className="rounded bg-rose-950/70 border border-rose-500/40 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                              {item.isToday ? `PLAYING TODAY · ${m.time}` : `TMRW · ${m.time}`}
+                            </span>
+                          )}
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-black text-white">
+                          <Clock className="h-3 w-3" />
+                          WAIT PRICE
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 className="text-sm font-black text-white leading-snug">{m.match}</h3>
+                        <p className="text-[10px] text-slate-400 mt-0.5">
+                          {m.leagueLabel} · <span className="text-slate-300 font-semibold">{scopeLabel}</span>
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-rose-500/45 bg-rose-500/15 px-3 py-2.5 space-y-1">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-rose-300">
+                          Waiting for Target Value Price
+                        </p>
+                        <div className="num-tabular flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-black text-white">{item.marketLabel}</span>
+                          <span className="text-base font-black text-rose-300">
+                            @{item.effectiveOdd.toFixed(2)}
+                          </span>
+                        </div>
+                        <p className="num-tabular text-[10px] text-rose-100/85">
+                          Model {item.modelProbPct}% (Fair @{item.fairOdd.toFixed(2)}) · xG {item.combinedXg} vs Mkt {item.marketTotalXg}
+                        </p>
+                        <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
+                          {item.footballComPath}
+                        </p>
+                      </div>
+
+                      {item.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {item.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-md border border-rose-500/30 bg-rose-950/40 px-1.5 py-0.5 text-[9px] font-bold text-rose-200/90"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="num-tabular grid grid-cols-2 gap-2 text-center">
+                        <div className="rounded-xl border border-rose-500/40 bg-slate-900/90 py-1.5 px-2">
+                          <p className="text-[9px] font-bold uppercase text-rose-300/80">
+                            Current Price EV
+                          </p>
+                          <p className="text-xs font-black text-rose-300">
+                            EV {item.liveEv >= 0 ? '+' : ''}
+                            {item.liveEv}%
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-rose-400/70 bg-rose-500 py-1.5 px-2">
+                          <p className="text-[9px] font-extrabold uppercase text-rose-50/90">
+                            Turns Green At
+                          </p>
+                          <p className="text-xs font-black text-white">≥ @{item.targetOdd.toFixed(2)}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-rose-500/25">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-rose-300">
+                          <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+                          AUTO-WATCHING 30s · TURNS GREEN WHEN HIT
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onInspect(m)}
+                          className="text-[11px] font-bold text-rose-300 hover:text-rose-200 cursor-pointer"
+                        >
+                          21E Audit →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
           </div>
         </div>
       )}

@@ -343,7 +343,7 @@ export function buildBetNowOver15Tips({
       : Number(baseMarketOdd.toFixed(2));
 
     const targetOdd = Number(
-      Math.max(1.18, fairOdd * (strictFivePct ? 1.05 : 1.02)).toFixed(2)
+      Math.max(1.18, Math.ceil(((1 + minEvGate / 100) / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
     );
     const liveEv = computeExpectedValue(modelProb, effectiveOdd);
     const evBand = classifyEvBand(liveEv);
@@ -419,7 +419,12 @@ export function buildBetNowOver15Tips({
   return {
     qualified: evaluated.filter((x) => x.qualified).sort(sortFn),
     watchlist: evaluated
-      .filter((x) => !x.qualified && x.meetsModelGate && !x.guardReason?.includes('CUP'))
+      .filter(
+        (x) =>
+          !x.qualified &&
+          x.meetsModelGate &&
+          (!x.guardReason || x.guardReason.startsWith('ODD < 1.18'))
+      )
       .sort(sortFn),
     totalScanned: evaluated.length,
   };
@@ -505,7 +510,7 @@ export function buildBetNowSecondHalfGoalTips({
       : Number(baseBookie2H.toFixed(2));
 
     const targetOdd = Number(
-      Math.max(1.18, fairOdd * (strictFivePct ? 1.05 : 1.02)).toFixed(2)
+      Math.max(1.18, Math.ceil(((1 + minEvGate / 100) / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
     );
     const liveEv = computeExpectedValue(modelProb, effectiveOdd);
     const evBand = classifyEvBand(liveEv);
@@ -586,7 +591,12 @@ export function buildBetNowSecondHalfGoalTips({
   return {
     qualified: evaluated.filter((x) => x.qualified).sort(sortFn),
     watchlist: evaluated
-      .filter((x) => !x.qualified && x.meetsModelGate && !x.guardReason?.includes('CUP'))
+      .filter(
+        (x) =>
+          !x.qualified &&
+          x.meetsModelGate &&
+          (!x.guardReason || x.guardReason.startsWith('ODD < 1.18'))
+      )
       .sort(sortFn),
     totalScanned: evaluated.length,
   };
@@ -688,12 +698,17 @@ export function buildOddsBandBetNowDecks({
       if (bandKey === 'sweetSpot') {
         const minProb = isAwayPick ? 0.8 : 0.76;
         const minEv = strictFivePct ? 5.0 : isAwayPick ? 1.0 : 0.0;
+        targetOdd = Number(
+          Math.max(1.16, Math.ceil(((1 + minEv / 100) / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
+        );
         const rawQk = computeQuarterKellyStake(modelProb, odd, 1.16);
         const cap = liveEv >= 5.0 ? 3.0 : liveEv >= 3.0 ? 1.5 : liveEv >= 1.0 ? 1.25 : 1.0;
         liveKelly = rawQk > 0 ? Number(Math.min(cap, rawQk).toFixed(2)) : liveEv >= 0 ? 1.0 : 0;
         qualified = modelProb >= minProb && liveEv >= minEv && liveKelly > 0;
       } else if (bandKey === 'short') {
-        targetOdd = Number(Math.max(1.04, fairOdd).toFixed(2));
+        targetOdd = Number(
+          Math.max(1.04, Math.ceil((1 / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
+        );
         // Short (<1.16) bankers: strictly require >=86% model prob (>=90% in Strict mode) & 0 Team/Trap/RLM/Cup flags
         const minProb = strictFivePct ? 0.9 : isAwayPick ? 0.88 : 0.86;
         const rawQk = computeQuarterKellyStake(modelProb, odd, 1.02);
@@ -702,13 +717,18 @@ export function buildOddsBandBetNowDecks({
       } else if (bandKey === 'midValue') {
         const minProb = isAwayPick ? 0.74 : 0.72;
         const minEv = strictFivePct ? 5.0 : 1.5;
+        targetOdd = Number(
+          Math.max(1.26, Math.ceil(((1 + minEv / 100) / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
+        );
         const rawQk = computeQuarterKellyStake(modelProb, odd, 1.26);
         const cap = liveEv >= 5.0 ? 3.0 : liveEv >= 3.0 ? 1.5 : 1.25;
         liveKelly = rawQk > 0 ? Number(Math.min(cap, rawQk).toFixed(2)) : 0;
         qualified = modelProb >= minProb && liveEv >= minEv && liveKelly > 0;
       } else {
         // High Value (>1.40): always requires strict >=+5.0% EV, 0 RLM drift (>= -1.0%), 0 Team Fails
-        targetOdd = Number(Math.max(1.41, fairOdd * 1.05).toFixed(2));
+        targetOdd = Number(
+          Math.max(1.41, Math.ceil((1.05 / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
+        );
         const minProb = isAwayPick ? 0.7 : 0.68;
         const rawQk = computeQuarterKellyStake(modelProb, odd, 1.41);
         liveKelly = rawQk > 0 && liveEv >= 5.0 ? rawQk : 0;
