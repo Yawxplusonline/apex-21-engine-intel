@@ -160,6 +160,7 @@ export default function App() {
 
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef(null);
+  const lastToastRef = useRef({ msg: '', at: 0 });
   const todayRef = useRef([]);
   const tomorrowRef = useRef([]);
   const activeIsoRef = useRef(activeIsoDate);
@@ -168,10 +169,32 @@ export default function App() {
   tomorrowRef.current = tomorrowMatches;
   activeIsoRef.current = activeIsoDate;
 
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastMsg('');
+  }, []);
+
   const showToast = useCallback((msg) => {
+    if (!msg) return;
+    const now = Date.now();
+    // Never spam or endlessly reset timer for the exact same popup message
+    if (lastToastRef.current.msg === msg && now - lastToastRef.current.at < 15000) return;
+    lastToastRef.current = { msg, at: now };
     setToastMsg(msg);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToastMsg(''), 3800);
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
+      setToastMsg('');
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   // Apply incoming real-time server snapshot across ALL sections
@@ -688,12 +711,19 @@ export default function App() {
 
   return (
     <div className="min-h-screen antialiased pb-12">
-      {/* Toast Message Box */}
+      {/* Toast Message Box (auto-hides in 2.8s, click to dismiss) */}
       {toastMsg && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-2xl border border-emerald-500/45 bg-slate-900/95 px-4 py-3 text-sm text-emerald-200 shadow-2xl shadow-emerald-950/50 backdrop-blur-md">
-          <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="font-medium leading-snug">{toastMsg}</span>
+        <div
+          role="status"
+          onClick={dismissToast}
+          className="fixed bottom-5 right-5 z-50 max-w-sm cursor-pointer rounded-2xl border border-emerald-500/45 bg-slate-900/95 px-4 py-3 text-sm text-emerald-200 shadow-2xl shadow-emerald-950/50 backdrop-blur-md transition-opacity"
+        >
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="font-medium leading-snug">{toastMsg}</span>
+            </div>
+            <span className="text-xs font-bold text-slate-400 hover:text-white shrink-0">✕</span>
           </div>
         </div>
       )}

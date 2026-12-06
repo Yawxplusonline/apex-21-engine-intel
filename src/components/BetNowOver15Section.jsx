@@ -12,33 +12,38 @@ export function BetNowOver15Section({
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
   const [showWatchlist, setShowWatchlist] = useState(false);
-  const prevWatchlistIdsRef = useRef(new Set());
-  const [newlyPromotedIds, setNewlyPromotedIds] = useState(() => new Set());
+  const prevWatchlistKeysRef = useRef(new Set());
+  const notifiedKeysRef = useRef(new Set());
+  const [newlyPromotedKeys, setNewlyPromotedKeys] = useState(() => new Set());
 
   const allQualified = deck.qualified || [];
   const allWatchlist = deck.watchlist || [];
 
-  // Detect any hidden Watchlist match that just hit its target odds and auto-appeared in Qualified (GREEN)
+  // Detect any hidden Watchlist (match + market) that genuinely hit its target odds and auto-appeared in Qualified (GREEN)
   useEffect(() => {
-    const prevWl = prevWatchlistIdsRef.current;
+    const prevWl = prevWatchlistKeysRef.current;
     const promotedNow = [];
     for (const q of allQualified) {
-      const mId = q.match?.id;
-      if (mId && prevWl.has(mId)) promotedNow.push(q);
+      const mk = q.match?.id ? `${q.match.id}::${q.marketLabel}` : null;
+      if (mk && prevWl.has(mk) && !notifiedKeysRef.current.has(mk)) {
+        notifiedKeysRef.current.add(mk);
+        promotedNow.push({ item: q, mk });
+      }
     }
     if (promotedNow.length > 0) {
-      setNewlyPromotedIds((prev) => {
+      setNewlyPromotedKeys((prev) => {
         const next = new Set(prev);
-        promotedNow.forEach((p) => next.add(p.match.id));
+        promotedNow.forEach((p) => next.add(p.mk));
         return next;
       });
-      promotedNow.forEach((p) => {
-        onNotifyToast?.(
-          `🟢 TARGET HIT (Over 1.5): ${p.match.match} (${p.marketLabel} @${p.effectiveOdd.toFixed(2)}) auto-appeared on UI — Ready to Stake!`
-        );
-      });
+      const first = promotedNow[0].item;
+      onNotifyToast?.(
+        `TARGET HIT (Over 1.5): ${first.match.match} (${first.marketLabel} @${first.effectiveOdd.toFixed(2)}) ready to stake!`
+      );
     }
-    prevWatchlistIdsRef.current = new Set(allWatchlist.map((w) => w.match?.id).filter(Boolean));
+    prevWatchlistKeysRef.current = new Set(
+      allWatchlist.map((w) => (w.match?.id ? `${w.match.id}::${w.marketLabel}` : null)).filter(Boolean)
+    );
   }, [allQualified, allWatchlist, onNotifyToast]);
 
   const todayCount = useMemo(() => allQualified.filter((t) => t.isToday).length, [allQualified]);
@@ -242,7 +247,7 @@ export function BetNowOver15Section({
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
                         <CheckCircle2 className="h-3 w-3" />
-                        {newlyPromotedIds.has(m.id) ? '⚡ TARGET HIT · BET NOW O1.5' : 'BET NOW O1.5'}
+                        {newlyPromotedKeys.has(`${m.id}::${item.marketLabel}`) ? '⚡ TARGET HIT · BET NOW O1.5' : 'BET NOW O1.5'}
                       </span>
                     </div>
 
