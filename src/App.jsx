@@ -31,6 +31,7 @@ import {
 } from './engine/storage.js';
 import { MatchCard } from './components/MatchCard.jsx';
 import { BetNowSection } from './components/BetNowSection.jsx';
+import { BetNowCleanValueSection } from './components/BetNowCleanValueSection.jsx';
 import { BetNowOddsBandSection } from './components/BetNowOddsBandSection.jsx';
 import { BetNowOver15Section } from './components/BetNowOver15Section.jsx';
 import { BetNowSecondHalfGoalSection } from './components/BetNowSecondHalfGoalSection.jsx';
@@ -52,6 +53,7 @@ import { AuditModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
   { href: '#bet-now-section', label: '🟢 Bet Now', highlight: true },
+  { href: '#bet-now-clean-value-section', label: '✨ Bet Now Clean Value', highlight: true },
   { href: '#bet-now-sweet-spot-section', label: '🎯 Sweet Spot (1.16–1.25)', highlight: true },
   { href: '#bet-now-short-section', label: '🛡️ Short (<1.16)', highlightCyan: true },
   { href: '#bet-now-mid-value-section', label: '💎 Mid Value (1.26–1.40)', highlightCyan: true },
@@ -730,6 +732,16 @@ export default function App() {
           tips={allSniperTips}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
+        {/* Bet Now Clean Value — Dedicated All Clean Value Tips Execution Deck */}
+        <BetNowCleanValueSection
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          nowMs={nowMs}
+          probationMap={probationMap}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
         />
