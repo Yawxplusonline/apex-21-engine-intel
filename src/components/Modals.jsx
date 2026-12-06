@@ -59,7 +59,7 @@ export function AuditModal({ match, probationMap = null, onClose }) {
                 }`}
               >
                 {probation.cleared
-                  ? 'CLEARED (5/5 GATES PASSED)'
+                  ? 'CLEARED (8/8 DEEP GATES PASSED)'
                   : `LOCKED (${probation.gatesPassed}/${probation.gatesTotal} GATES)`}
               </span>
             </div>

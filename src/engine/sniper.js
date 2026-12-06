@@ -91,7 +91,7 @@ export function buildUnifiedSniperTips({
           ? `🛑 ${matchGuardReason}`
           : null,
         sniperNote: blockedByProbation
-          ? `⚠️ PROBATION LOCK: ${probation.record?.team} failed a prior tip (${probation.record?.lastLossPick} @ ${Number(probation.record?.lastLossOdd || 0).toFixed(2)}, ${probation.record?.lastLossScore}). Requires all 5/5 Serious Analysis gates.`
+          ? `⚠️ PROBATION LOCK: ${probation.record?.team} failed a prior tip (${probation.record?.lastLossPick} @ ${Number(probation.record?.lastLossOdd || 0).toFixed(2)}, ${probation.record?.lastLossScore}). Requires all 8/8 Deep In-Depth Analysis gates.`
           : m.isLive15to25ZeroZero
           ? `⚡ AUTO 15'–25' (0–0) LIVE WINDOW ACTIVE — Monitoring live dominance & price drift.`
           : m.tipSupport.supportAction,
@@ -846,6 +846,319 @@ export function buildOddsBandBetNowDecks({
 
   return {
     ...buckets,
+    probationList,
+    totalScanned: pool.length,
+  };
+}
+
+/**
+ * 3 Dedicated EV-Range Execution Decks (with 8-Gate Deep In-Depth Lost-Game Analysis Shield):
+ * 1. Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV) — All verified markets (1X, Denmark O1.5, X2, O1.5, 2H Goal)
+ * 2. Tiered-Only Band (+2.0% to +4.99% EV) — Core 1X / Denmark O1.5 / Verified X2 (11W-0L · 100% · +23.18% ROI)
+ * 3. Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered) — High-hit-rate 1X & Sweet Spot (4W-0L · 100%)
+ *
+ * Every deck returns:
+ * - qualified: GREEN ready-to-stake cards currently inside the exact EV band
+ * - watchlist: RED full-size cards currently just below the EV band that auto-turn GREEN at targetOdd
+ * - blockedProbation: matches locked by the 8/8 Deep In-Depth Lost-Game Analysis Shield
+ */
+export function buildTieredEvBandDecks({
+  todayMatches = [],
+  tomorrowMatches = [],
+  nowMs = Date.now(),
+  probationMap = null,
+  over15Deck = null,
+  secondHalfGoalDeck = null,
+}) {
+  const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
+  const pool = [
+    ...activeToday.map((m) => ({ match: m, isToday: true })),
+    ...tomorrowMatches.map((m) => ({ match: m, isToday: false })),
+  ];
+
+  const extraWinnersTiered = { qualified: [], watchlist: [], blockedProbation: [] };
+  const tieredOnlyBand = { qualified: [], watchlist: [], blockedProbation: [] };
+  const thinPositiveEv = { qualified: [], watchlist: [], blockedProbation: [] };
+
+  const seenExtra = new Set();
+
+  // 1. Evaluate all Core System Matches (1X, Denmark Over 1.5, Verified X2)
+  for (const { match: m, isToday } of pool) {
+    if (!m) continue;
+    const odd = Number(m.pickOdd);
+    if (!Number.isFinite(odd) || odd < 1.01) continue;
+
+    const probation = evaluateProbationRequalification(m, probationMap);
+    const blockedByProbation = probation.onProbation && !probation.cleared;
+
+    const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
+    const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
+    const isCrashed = Boolean(m.steamForensics?.isCrashedBottom);
+    const isHighJuice = Number(m.overround ?? 105) > 108.5;
+    const steamPct = Number(m.steamPct ?? 0);
+    const isAwayPick = m.pick === 'X2';
+    const isRlmBlocked = isAwayPick ? steamPct < -1.0 : steamPct < -2.5;
+
+    const universalBlocked =
+      blockedByProbation ||
+      teamFailsCount > 0 ||
+      isCupOrTrap ||
+      isCrashed ||
+      isHighJuice ||
+      isRlmBlocked;
+
+    const modelProb = Number(m.modelProb || 0);
+    const modelProbPct = Number((modelProb * 100).toFixed(1));
+    const fairOdd = Number(m.fairOdd || (1 / Math.max(0.05, modelProb)).toFixed(2));
+    const liveEv = computeExpectedValue(modelProb, odd);
+    const evBand = classifyEvBand(liveEv);
+    const isSweetSpot = odd >= 1.16 && odd <= 1.25;
+    const isPriorityMarket =
+      m.pick === '1X' || (m.league === 'denmark2' && m.pick === 'Over 1.5 Goals');
+
+    const targetOdd2Pct = Number(
+      Math.max(1.16, Math.ceil((1.02 / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
+    );
+    const targetOddThin = Number(
+      Math.max(1.04, Math.ceil((1.0 / Math.max(0.05, modelProb)) * 100) / 100).toFixed(2)
+    );
+
+    const rawQkTiered = computeQuarterKellyStake(modelProb, odd, 1.16);
+    const capTiered = liveEv >= 3.0 ? 1.5 : 1.25;
+    const liveKellyTiered =
+      rawQkTiered > 0 ? Number(Math.min(capTiered, rawQkTiered).toFixed(2)) : liveEv >= 2.0 ? 1.25 : 0;
+
+    const rawQkThin = computeQuarterKellyStake(modelProb, odd, 1.02);
+    const liveKellyThin =
+      rawQkThin > 0 ? Number(Math.min(1.0, rawQkThin).toFixed(2)) : liveEv >= 0 ? 1.0 : 0;
+
+    const baseEntry = {
+      match: m,
+      isToday,
+      sourceType: 'CORE',
+      isPriorityMarket,
+      isSweetSpot,
+      marketBadge:
+        m.league === 'denmark2'
+          ? '★ DENMARK O1.5'
+          : m.pick === '1X'
+          ? isSweetSpot
+            ? '★ SWEET SPOT 1X'
+            : '★ PRIORITY 1X'
+          : 'VERIFIED X2',
+      marketLabel: m.pick,
+      footballComPath:
+        m.pick === 'Over 1.5 Goals'
+          ? 'Football.com → Goals → Over 1.5'
+          : `Football.com → Main → Double Chance (${m.pick})`,
+      effectiveOdd: odd,
+      fairOdd,
+      modelProb,
+      modelProbPct,
+      liveEv,
+      evBand,
+      probation,
+      guardReason: blockedByProbation
+        ? `8/8 DEEP ANALYSIS LOCK (${probation.gatesPassed}/${probation.gatesTotal})`
+        : null,
+    };
+
+    if (blockedByProbation) {
+      if (liveEv >= 2.0 && liveEv < 5.0) {
+        extraWinnersTiered.blockedProbation.push({ ...baseEntry, key: `ew-pb::${m.id}`, targetOdd: targetOdd2Pct, liveKelly: 0 });
+        tieredOnlyBand.blockedProbation.push({ ...baseEntry, key: `to-pb::${m.id}`, targetOdd: targetOdd2Pct, liveKelly: 0 });
+      } else if (liveEv >= 0.0 && liveEv < 2.0) {
+        thinPositiveEv.blockedProbation.push({ ...baseEntry, key: `tp-pb::${m.id}`, targetOdd: targetOddThin, liveKelly: 0 });
+      }
+      continue;
+    }
+
+    if (universalBlocked) continue;
+
+    // A) Tiered-Only Band (+2.0% to +4.99% EV) & Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV)
+    const minProbCoreTiered = isAwayPick ? 0.78 : 0.74;
+    if (liveEv >= 2.0 && liveEv < 5.0 && odd >= 1.16 && modelProb >= minProbCoreTiered && liveKellyTiered > 0) {
+      const tieredEntry = {
+        ...baseEntry,
+        key: `to-core::${m.id}`,
+        targetOdd: targetOdd2Pct,
+        liveKelly: liveKellyTiered,
+        qualified: true,
+      };
+      tieredOnlyBand.qualified.push(tieredEntry);
+
+      const dedupeKey = `${m.id}::${m.pick}`;
+      if (!seenExtra.has(dedupeKey)) {
+        seenExtra.add(dedupeKey);
+        extraWinnersTiered.qualified.push({
+          ...tieredEntry,
+          key: `ew-core::${m.id}`,
+        });
+      }
+    } else if (liveEv >= -3.5 && liveEv < 2.0 && modelProb >= minProbCoreTiered) {
+      // RED full-size Watchlist card waiting for >= +2.00% EV (turns GREEN at targetOdd2Pct)
+      const wlEntry = {
+        ...baseEntry,
+        key: `to-wl::${m.id}`,
+        targetOdd: targetOdd2Pct,
+        liveKelly: 0,
+        qualified: false,
+      };
+      tieredOnlyBand.watchlist.push(wlEntry);
+
+      const dedupeKey = `${m.id}::${m.pick}`;
+      if (!seenExtra.has(dedupeKey)) {
+        seenExtra.add(dedupeKey);
+        extraWinnersTiered.watchlist.push({
+          ...wlEntry,
+          key: `ew-wl::${m.id}`,
+        });
+      }
+    }
+
+    // B) Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered)
+    const minProbThin = isAwayPick ? 0.82 : 0.78;
+    if (liveEv >= 0.0 && liveEv < 2.0 && modelProb >= minProbThin && liveKellyThin > 0) {
+      thinPositiveEv.qualified.push({
+        ...baseEntry,
+        key: `tp-core::${m.id}`,
+        targetOdd: targetOddThin,
+        liveKelly: liveKellyThin,
+        qualified: true,
+      });
+    } else if (liveEv >= -3.5 && liveEv < 0.0 && modelProb >= minProbThin && m.pick === '1X') {
+      // RED full-size Watchlist card for clean 1X waiting to reach 0.00% EV (turns GREEN at targetOddThin)
+      thinPositiveEv.watchlist.push({
+        ...baseEntry,
+        key: `tp-wl::${m.id}`,
+        targetOdd: targetOddThin,
+        liveKelly: 0,
+        qualified: false,
+      });
+    }
+  }
+
+  // 2. Also include Profitable Over 1.5 & 2H Goal (+2.0% to +4.99% EV) in "Extra Winners Unlocked by Tiered EV"
+  const extraGoalCandidates = [
+    ...(over15Deck?.qualified || []).map((t) => ({
+      ...t,
+      sourceType: 'OVER15',
+      marketBadge: t.match?.league === 'denmark2' ? '★ DENMARK O1.5' : 'PROFITABLE O1.5',
+      isPriorityMarket: t.match?.league === 'denmark2',
+    })),
+    ...(over15Deck?.watchlist || []).map((t) => ({
+      ...t,
+      sourceType: 'OVER15',
+      marketBadge: t.match?.league === 'denmark2' ? '★ DENMARK O1.5' : 'PROFITABLE O1.5',
+      isPriorityMarket: t.match?.league === 'denmark2',
+    })),
+    ...(secondHalfGoalDeck?.qualified || []).map((t) => ({
+      ...t,
+      sourceType: 'SECOND_HALF_GOAL',
+      marketBadge: 'PROFITABLE 2H GOAL',
+      isPriorityMarket: false,
+    })),
+    ...(secondHalfGoalDeck?.watchlist || []).map((t) => ({
+      ...t,
+      sourceType: 'SECOND_HALF_GOAL',
+      marketBadge: 'PROFITABLE 2H GOAL',
+      isPriorityMarket: false,
+    })),
+  ];
+
+  for (const g of extraGoalCandidates) {
+    if (!g?.match) continue;
+    const probation = evaluateProbationRequalification(g.match, probationMap);
+    if (probation.onProbation && !probation.cleared) continue;
+
+    const dedupeKey = `${g.match.id}::${g.marketLabel}`;
+    if (seenExtra.has(dedupeKey)) continue;
+
+    const liveEv = Number(g.liveEv ?? 0);
+    const targetOdd2Pct = Number(
+      Math.max(1.18, Math.ceil((1.02 / Math.max(0.05, g.modelProb)) * 100) / 100).toFixed(2)
+    );
+
+    if (g.qualified && liveEv >= 2.0 && liveEv < 5.0) {
+      seenExtra.add(dedupeKey);
+      extraWinnersTiered.qualified.push({
+        key: `ew-${g.sourceType}::${g.match.id}`,
+        match: g.match,
+        isToday: g.isToday,
+        sourceType: g.sourceType,
+        isPriorityMarket: g.isPriorityMarket,
+        isSweetSpot: g.effectiveOdd >= 1.16 && g.effectiveOdd <= 1.25,
+        marketBadge: g.marketBadge,
+        marketLabel: g.marketLabel,
+        footballComPath: g.footballComPath,
+        effectiveOdd: g.effectiveOdd,
+        fairOdd: g.fairOdd,
+        targetOdd: targetOdd2Pct,
+        modelProb: g.modelProb,
+        modelProbPct: g.modelProbPct,
+        liveEv,
+        evBand: g.evBand,
+        liveKelly: g.liveKelly,
+        probation,
+        guardReason: null,
+        qualified: true,
+      });
+    } else if (!g.qualified && liveEv >= -2.5 && liveEv < 2.0 && g.modelProb >= 0.76) {
+      seenExtra.add(dedupeKey);
+      extraWinnersTiered.watchlist.push({
+        key: `ew-wl-${g.sourceType}::${g.match.id}`,
+        match: g.match,
+        isToday: g.isToday,
+        sourceType: g.sourceType,
+        isPriorityMarket: g.isPriorityMarket,
+        isSweetSpot: g.effectiveOdd >= 1.16 && g.effectiveOdd <= 1.25,
+        marketBadge: g.marketBadge,
+        marketLabel: g.marketLabel,
+        footballComPath: g.footballComPath,
+        effectiveOdd: g.effectiveOdd,
+        fairOdd: g.fairOdd,
+        targetOdd: targetOdd2Pct,
+        modelProb: g.modelProb,
+        modelProbPct: g.modelProbPct,
+        liveEv,
+        evBand: g.evBand,
+        liveKelly: 0,
+        probation,
+        guardReason: null,
+        qualified: false,
+      });
+    }
+  }
+
+  const sortTiered = (a, b) =>
+    Number(b.isPriorityMarket) - Number(a.isPriorityMarket) ||
+    Number(b.isToday) - Number(a.isToday) ||
+    b.liveEv - a.liveEv ||
+    b.modelProb - a.modelProb;
+
+  const sortThin = (a, b) =>
+    Number(b.isSweetSpot && b.marketLabel === '1X') -
+      Number(a.isSweetSpot && a.marketLabel === '1X') ||
+    Number(b.isPriorityMarket) - Number(a.isPriorityMarket) ||
+    Number(b.isToday) - Number(a.isToday) ||
+    b.liveEv - a.liveEv ||
+    b.modelProb - a.modelProb;
+
+  [extraWinnersTiered, tieredOnlyBand].forEach((d) => {
+    d.qualified.sort(sortTiered);
+    d.watchlist.sort(sortTiered);
+    d.blockedProbation.sort(sortTiered);
+  });
+  thinPositiveEv.qualified.sort(sortThin);
+  thinPositiveEv.watchlist.sort(sortThin);
+  thinPositiveEv.blockedProbation.sort(sortThin);
+
+  const probationList = probationMap instanceof Map ? Array.from(probationMap.values()) : [];
+
+  return {
+    extraWinnersTiered,
+    tieredOnlyBand,
+    thinPositiveEv,
     probationList,
     totalScanned: pool.length,
   };

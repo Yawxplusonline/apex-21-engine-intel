@@ -238,7 +238,7 @@ export function BetNowOddsBandSection({
               {probationList.length === 1 ? '' : 's'} Locked)
             </span>
             <span className="rounded-md border border-rose-400/40 bg-rose-950/70 px-2 py-0.5 text-[10px] font-bold text-rose-200">
-              Requires 5/5 Re-Qualification Gates Before Any New Tip
+              Requires 8/8 Deep In-Depth Analysis Gates (All +EV & Strict +5% EV Shield)
             </span>
           </div>
           <div className="flex flex-wrap gap-2 text-[11px] text-rose-100/90">

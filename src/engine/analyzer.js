@@ -121,7 +121,7 @@ export function buildProbationTeamMap(history = []) {
 
 export function evaluateProbationRequalification(match, probationMap) {
   if (!match || !(probationMap instanceof Map) || probationMap.size === 0) {
-    return { onProbation: false, cleared: true, record: null, gatesPassed: 5, gatesTotal: 5, gates: [] };
+    return { onProbation: false, cleared: true, record: null, gatesPassed: 8, gatesTotal: 8, gates: [] };
   }
 
   const parts = String(match.match || '').split(/\s+vs\s+/i);
@@ -131,16 +131,18 @@ export function evaluateProbationRequalification(match, probationMap) {
     match.pick === '1X' ? [home] : match.pick === 'X2' ? [away] : [home, away];
 
   let matchedRecord = null;
+  let backedSide = match.pick === 'X2' ? 'AWAY' : 'HOME';
   for (const t of backedTeams) {
     const key = normalizeClubKey(t);
     if (key && probationMap.has(key)) {
       matchedRecord = probationMap.get(key);
+      if (t === away && match.pick !== '1X') backedSide = 'AWAY';
       break;
     }
   }
 
   if (!matchedRecord) {
-    return { onProbation: false, cleared: true, record: null, gatesPassed: 5, gatesTotal: 5, gates: [] };
+    return { onProbation: false, cleared: true, record: null, gatesPassed: 8, gatesTotal: 8, gates: [] };
   }
 
   const teamFailsCount = match.tipSupport?.teamFails?.length ?? 0;
@@ -150,28 +152,57 @@ export function evaluateProbationRequalification(match, probationMap) {
   const overround = Number(match.overround ?? 108);
   const evPct = Number(match.evPct ?? 0);
   const modelProb = Number(match.modelProb ?? 0);
+  const pickOdd = Number(match.pickOdd ?? 0);
   const lineupsConfirmed = Boolean(match.lineupsConfirmed);
+  const lambdaH = Number(match.quant?.lambdaH ?? 1.25);
+  const lambdaA = Number(match.quant?.lambdaA ?? 1.1);
+  const backedXg = backedSide === 'HOME' ? lambdaH : lambdaA;
+  const oppXg = backedSide === 'HOME' ? lambdaA : lambdaH;
+  const xgDiff = Number((backedXg - oppXg).toFixed(2));
+  const isCupOrTrap = match.context === 'CUP_VARIANCE' || match.context === 'TRAP';
+  const isCrashed = Boolean(match.steamForensics?.isCrashedBottom);
+  const restHours =
+    backedSide === 'HOME'
+      ? Number(match.restHoursHome ?? 120)
+      : Number(match.restHoursAway ?? 120);
+  const awayTravelKm = Number(match.awayTravelKm ?? 0);
+  const fatigueOrTravelTrap =
+    (Number.isFinite(restHours) && restHours < 72) ||
+    (backedSide === 'AWAY' && Number.isFinite(awayTravelKm) && awayTravelKm > 1500);
 
+  // 8-Gate Deep In-Depth Pre-Tip Re-Qualification Audit (protects BOTH All Positive EV ≥0.0% & Strict +5% EV)
   const gates = [
     {
-      label: '0 Team Fails (E1/E3/E4/E8/E11–E13/E18)',
+      label: 'Gate 1 · 0 Structural Team Fails (E1/E3/E4/E8/E11–E13/E18)',
       passed: teamFailsCount === 0,
     },
     {
-      label: 'Elite Consensus (≥19/21 PASS & 0 Fails)',
+      label: 'Gate 2 · Elite 21-Pillar Consensus (≥19/21 PASS & 0 Fails)',
       passed: passCount >= 19 && failCount === 0,
     },
     {
-      label: 'Zero RLM Drift (≥0%) & Clean Margin (≤107%)',
-      passed: steamPct >= 0 && overround <= 107.0,
+      label: 'Gate 3 · Zero RLM Drift (≥0.0%) & Sharp Margin (≤106.5%)',
+      passed: steamPct >= 0 && overround <= 106.5 && !isCrashed,
     },
     {
-      label: 'Confirmed Starting XI & Strong +EV (≥+5%)',
+      label: 'Gate 4 · Confirmed Starting XI & True Deep Value (EV ≥+5.0%)',
       passed: lineupsConfirmed && evPct >= 5.0,
     },
     {
-      label: 'Safe Home 1X Market or ≥82% Model Dominance',
-      passed: match.pick === '1X' || modelProb >= 0.82,
+      label: 'Gate 5 · High-Confidence Dominance (≥78% Home 1X / ≥82% Away X2)',
+      passed: match.pick === '1X' ? modelProb >= 0.78 : modelProb >= 0.82,
+    },
+    {
+      label: 'Gate 6 · Positive xG Superiority (Diff ≥+0.45) & Opp xG ≤1.15',
+      passed: xgDiff >= 0.45 && oppXg <= 1.15,
+    },
+    {
+      label: 'Gate 7 · Domestic League Only (Zero Cup/Trap/Fatigue/Long-Travel)',
+      passed: !isCupOrTrap && !fatigueOrTravelTrap,
+    },
+    {
+      label: 'Gate 8 · High-Odds Away Trap Ban (No X2 >@1.40 Re-Entry)',
+      passed: !(match.pick === 'X2' && pickOdd > 1.4),
     },
   ];
 
@@ -183,6 +214,8 @@ export function evaluateProbationRequalification(match, probationMap) {
     gatesPassed,
     gatesTotal: gates.length,
     gates,
+    xgDiff,
+    oppXg,
   };
 }
 

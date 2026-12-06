@@ -35,6 +35,7 @@ import { MatchCard } from './components/MatchCard.jsx';
 import { BetNowSection } from './components/BetNowSection.jsx';
 import { BetNowCleanValueSection } from './components/BetNowCleanValueSection.jsx';
 import { BetNowOddsBandSection } from './components/BetNowOddsBandSection.jsx';
+import { EvBandExecutionSection } from './components/EvBandExecutionSection.jsx';
 import { BetNowOver15Section } from './components/BetNowOver15Section.jsx';
 import { BetNowSecondHalfGoalSection } from './components/BetNowSecondHalfGoalSection.jsx';
 import { LegsSlipsSection } from './components/LegsSlipsSection.jsx';
@@ -44,6 +45,7 @@ import {
   buildBetNowOver15Tips,
   buildBetNowSecondHalfGoalTips,
   buildOddsBandBetNowDecks,
+  buildTieredEvBandDecks,
   buildUnifiedSniperTips,
 } from './engine/sniper.js';
 import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
@@ -532,6 +534,20 @@ export default function App() {
     [todayMatches, tomorrowMatches, nowMs, evMode, probationMap, over15Deck, secondHalfGoalDeck]
   );
 
+  // 3 Separate EV-Band Bet Now Decks (+2.0–4.99% Extra Winners, +2.0–4.99% Tiered-Only Band, 0.0–1.99% Thin Positive EV)
+  const evBandDecks = useMemo(
+    () =>
+      buildTieredEvBandDecks({
+        todayMatches,
+        tomorrowMatches,
+        nowMs,
+        probationMap,
+        over15Deck,
+        secondHalfGoalDeck,
+      }),
+    [todayMatches, tomorrowMatches, nowMs, probationMap, over15Deck, secondHalfGoalDeck]
+  );
+
   const handleSyncFromBookmakers = useCallback(
     async (manual = false) => {
       setSyncing(true);
@@ -955,10 +971,57 @@ export default function App() {
         {/* Bet Now — Dedicated Green-Light Execution Deck */}
         <BetNowSection
           tips={allSniperTips}
+          probationList={oddsBandDecks.probationList}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
+        />
+
+        {/* Separate EV-Band Section 1: Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV) */}
+        <EvBandExecutionSection
+          sectionId="extra-winners-tiered-ev-section"
+          badgeTitle="EXTRA WINNERS · TIERED EV"
+          title="Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV)"
+          evRangeLabel="+2.0% to +4.99% EV"
+          trackRecordLabel="11W–0L · 100.0% (+23.18% ROI)"
+          subtitle="All verified system games across 1X, Denmark Over 1.5, Verified X2, Profitable Over 1.5, and 2H Goal falling strictly inside +2.0% to +4.99% EV (0 Team Fails, zero traps, 8-Gate Deep Lost-Game Shield enforced). RED cards auto-turn GREEN at target price."
+          theme="emerald"
+          deck={evBandDecks.extraWinnersTiered}
+          probationList={evBandDecks.probationList}
+          showDeepShieldBanner={true}
+          nowMs={nowMs}
+          onInspect={setAuditMatch}
+        />
+
+        {/* Separate EV-Band Section 2: Tiered-Only Band (+2.0% to +4.99% EV) */}
+        <EvBandExecutionSection
+          sectionId="tiered-only-band-section"
+          badgeTitle="TIERED-ONLY BAND"
+          title="Tiered-Only Band (+2.0% to +4.99% EV)"
+          evRangeLabel="+2.0% to +4.99% EV"
+          trackRecordLabel="11W–0L · 100.0% CORE BAND"
+          subtitle="Dedicated Core Double-Chance (1X / Verified X2) & Denmark 1st Div Over 1.5 band strictly inside +2.0% to +4.99% EV — the exact zero-loss zone filtered out by Strict +5% EV. RED cards auto-turn GREEN the instant live odds hit +2.00% EV."
+          theme="cyan"
+          deck={evBandDecks.tieredOnlyBand}
+          probationList={evBandDecks.probationList}
+          nowMs={nowMs}
+          onInspect={setAuditMatch}
+        />
+
+        {/* Separate EV-Band Section 3: Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered) */}
+        <EvBandExecutionSection
+          sectionId="thin-positive-ev-section"
+          badgeTitle="THIN POSITIVE EV · SWEET SPOT 1X"
+          title="Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered)"
+          evRangeLabel="0.0% to +1.99% EV"
+          trackRecordLabel="4W–0L · 100.0% SWEET SPOT 1X"
+          subtitle="High-hit-rate Sweet Spot 1X (1.16–1.25) & verified ultra-safe Double Chance games inside 0.0% to +1.99% EV (≥78% Dixon-Coles prob, 0 Team Fails, 8-Gate Deep Lost-Game Shield enforced). RED 1X cards auto-turn GREEN at ≥0.00% EV."
+          theme="lime"
+          deck={evBandDecks.thinPositiveEv}
+          probationList={evBandDecks.probationList}
+          nowMs={nowMs}
+          onInspect={setAuditMatch}
         />
 
         {/* Bet Now Clean Value — Dedicated All Clean Value Tips Execution Deck */}
@@ -1028,7 +1091,7 @@ export default function App() {
           bandTitle="Bet Now — High Value"
           oddsRangeLabel="> 1.40"
           trackRecordLabel="HIGH-BAR VALUE · STRICT ≥ +5% EV"
-          subtitle="Strict High-Value band (>1.40): enforces ≥+5.0% EV, zero RLM drift (≥−1.0%), 0 Team Fails, and the 5-gate Lost-Team Serious Analysis Probation Lock (protects against away upsets)."
+          subtitle="Strict High-Value band (>1.40): enforces ≥+5.0% EV, zero RLM drift (≥−1.0%), 0 Team Fails, and the 8-gate Deep In-Depth Lost-Game Analysis Lock (protects All Positive EV ≥0.0% & Strict +5% EV against away upsets)."
           theme="amber"
           deck={oddsBandDecks.highValue}
           probationList={oddsBandDecks.probationList}

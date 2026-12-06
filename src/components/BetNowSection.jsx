@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ShieldCheck, Zap } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
 import { SNIPER_CAT_BADGE_STYLE } from '../engine/sniper.js';
 
 export function BetNowSection({
   tips = [],
+  probationList = [],
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
@@ -120,6 +121,31 @@ export function BetNowSection({
           </div>
         </div>
       </div>
+
+      {/* 8-Gate Deep In-Depth Lost-Game Analysis Shield (All Positive EV ≥ 0.0% & Strict +5% EV ≥ +5.0%) */}
+      {probationList.length > 0 && (
+        <div className="rounded-xl border border-rose-500/45 bg-rose-950/30 px-4 py-3 text-xs space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-black uppercase tracking-wide text-rose-200 inline-flex items-center gap-1.5">
+              <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
+              8-Gate Deep In-Depth Lost-Game Shield Active — All Positive EV (≥0.0%) &amp; Strict +5% EV Protected
+            </span>
+            <span className="rounded-md border border-rose-400/45 bg-rose-950/80 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+              {probationList.length} Prior-Loss Club Locked (Requires 8/8 Deep Audit)
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2 text-[11px] text-rose-100/90">
+            {probationList.map((p) => (
+              <span
+                key={p.team}
+                className="rounded-lg border border-rose-500/35 bg-slate-950/80 px-2.5 py-1"
+              >
+                <strong className="text-white">{p.team}</strong> — {p.reason}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Green-Light Execution Cards */}
       {visibleGreen.length === 0 ? (

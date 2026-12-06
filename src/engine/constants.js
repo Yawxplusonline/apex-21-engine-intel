@@ -37,9 +37,12 @@ export const SEEDED_PROBATION_CLUBS = [
     lastLossMatch: 'Kitchee SC vs Kuching City',
     lastLossPick: 'X2',
     lastLossOdd: 1.71,
+    lastLossEv: 10.14,
     lastLossScore: '2 - 0 (FT)',
     lastLossDate: '2026-12-03',
-    reason: 'Prior Away/Draw (X2 @ 1.71) tip failed 2–0 FT after severe RLM drift (@1.29 → @1.71)',
+    lossBands: ['All Positive EV Combined (≥ 0.0% EV)', 'Strict +5% EV (≥ +5.0% EV only)'],
+    reason:
+      'Sole lost game in All Positive EV (≥0.0%) & Strict +5% EV (≥+5.0%): Away/Draw X2 @1.71 (EV +10.14%) failed 2–0 FT after severe RLM drift (@1.29 → @1.71). Locked for mandatory 8/8 Deep In-Depth Analysis before any next tip.',
   },
 ];
 

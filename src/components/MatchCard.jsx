@@ -331,7 +331,7 @@ export function MatchCard({
                 <ShieldAlert className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
                 <span>
                   <strong className="text-white">Prior Tip Loss Probation ({probation.record.team}):</strong>{' '}
-                  {probation.record.reason}. Locked until all 5/5 Serious Analysis re-qualification gates pass.
+                  {probation.record.reason}. Locked until all 8/8 Deep In-Depth Analysis re-qualification gates pass.
                 </span>
               </div>
             )}
