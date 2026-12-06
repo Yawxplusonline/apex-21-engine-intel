@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   ShieldCheck,
   Sparkles,
@@ -24,7 +23,7 @@ export function BetNowCleanValueSection({
   // Pulls ALL active Today & Tomorrow fixtures that qualify as Clean Value Tips:
   // 1) Matches passing the "Clean Value Tips Only" tier gate (TOP PICK or LEAN, i.e. tier !== 'MARKET ALERT')
   // 2) Matches rated CLEAN VALUE by the Autonomous Trap Radar (zero high juice >108%, zero RLM, zero cup/short traps)
-  const { cleanTips, probationBlocked } = useMemo(() => {
+  const { cleanTips } = useMemo(() => {
     const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
     const pool = [
       ...activeToday.map((m) => ({ match: m, isToday: true })),
@@ -312,27 +311,7 @@ export function BetNowCleanValueSection({
         </div>
       )}
 
-      {/* Probation Guard Callout if any Clean Value match was held for Serious Analysis */}
-      {probationBlocked.length > 0 && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs space-y-1.5">
-          <p className="font-black text-rose-200 flex items-center gap-1.5">
-            <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
-            {probationBlocked.length} Match(es) Held Back by Lost-Team Serious Analysis Probation Lock:
-          </p>
-          <div className="flex flex-wrap gap-2 text-[11px]">
-            {probationBlocked.map((b) => (
-              <button
-                key={b.key}
-                type="button"
-                onClick={() => onInspect(b.match)}
-                className="rounded-lg border border-rose-500/40 bg-slate-950/80 px-2.5 py-1 text-rose-200 hover:border-rose-400 cursor-pointer"
-              >
-                <strong>{b.match.match}</strong> ({b.match.pick} @{b.effectiveOdd.toFixed(2)}) — Inspect →
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* 8-Gate Lost-Game Shield runs silently in engine (hidden from UI) */}
     </section>
   );
 }

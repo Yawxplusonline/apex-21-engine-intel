@@ -985,13 +985,12 @@ export default function App() {
           title="Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV)"
           evRangeLabel="+2.0% to +4.99% EV"
           trackRecordLabel="11W–0L · 100.0% (+23.18% ROI)"
-          subtitle="All verified system games across 1X, Denmark Over 1.5, Verified X2, Profitable Over 1.5, and 2H Goal falling strictly inside +2.0% to +4.99% EV (0 Team Fails, zero traps, 8-Gate Deep Lost-Game Shield enforced). RED cards auto-turn GREEN at target price."
+          subtitle="All verified system games across 1X, Denmark Over 1.5, Verified X2, Profitable Over 1.5, and 2H Goal falling strictly inside +2.0% to +4.99% EV (0 Team Fails, zero traps, silent 8-Gate Deep Lost-Game Shield). Any hidden Watchlist game hitting target odds auto-appears here in GREEN."
           theme="emerald"
           deck={evBandDecks.extraWinnersTiered}
-          probationList={evBandDecks.probationList}
-          showDeepShieldBanner={true}
           nowMs={nowMs}
           onInspect={setAuditMatch}
+          onNotifyToast={showToast}
         />
 
         {/* Separate EV-Band Section 2: Tiered-Only Band (+2.0% to +4.99% EV) */}
@@ -1001,12 +1000,12 @@ export default function App() {
           title="Tiered-Only Band (+2.0% to +4.99% EV)"
           evRangeLabel="+2.0% to +4.99% EV"
           trackRecordLabel="11W–0L · 100.0% CORE BAND"
-          subtitle="Dedicated Core Double-Chance (1X / Verified X2) & Denmark 1st Div Over 1.5 band strictly inside +2.0% to +4.99% EV — the exact zero-loss zone filtered out by Strict +5% EV. RED cards auto-turn GREEN the instant live odds hit +2.00% EV."
+          subtitle="Dedicated Core Double-Chance (1X / Verified X2) & Denmark 1st Div Over 1.5 band strictly inside +2.0% to +4.99% EV — the exact zero-loss zone filtered out by Strict +5% EV. Any hidden Watchlist game hitting +2.00% EV auto-appears here in GREEN."
           theme="cyan"
           deck={evBandDecks.tieredOnlyBand}
-          probationList={evBandDecks.probationList}
           nowMs={nowMs}
           onInspect={setAuditMatch}
+          onNotifyToast={showToast}
         />
 
         {/* Separate EV-Band Section 3: Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered) */}
@@ -1016,12 +1015,12 @@ export default function App() {
           title="Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered)"
           evRangeLabel="0.0% to +1.99% EV"
           trackRecordLabel="4W–0L · 100.0% SWEET SPOT 1X"
-          subtitle="High-hit-rate Sweet Spot 1X (1.16–1.25) & verified ultra-safe Double Chance games inside 0.0% to +1.99% EV (≥78% Dixon-Coles prob, 0 Team Fails, 8-Gate Deep Lost-Game Shield enforced). RED 1X cards auto-turn GREEN at ≥0.00% EV."
+          subtitle="High-hit-rate Sweet Spot 1X (1.16–1.25) & verified ultra-safe Double Chance games inside 0.0% to +1.99% EV (≥78% Dixon-Coles prob, 0 Team Fails, silent 8-Gate Deep Lost-Game Shield). Any hidden Watchlist 1X game hitting ≥0.00% EV auto-appears here in GREEN."
           theme="lime"
           deck={evBandDecks.thinPositiveEv}
-          probationList={evBandDecks.probationList}
           nowMs={nowMs}
           onInspect={setAuditMatch}
+          onNotifyToast={showToast}
         />
 
         {/* Bet Now Clean Value — Dedicated All Clean Value Tips Execution Deck */}

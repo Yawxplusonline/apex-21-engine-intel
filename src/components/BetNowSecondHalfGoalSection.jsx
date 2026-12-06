@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Eye, ShieldCheck } from 'lucide-react';
 import { getMatchPhase } from '../engine/analyzer.js';
 
@@ -8,12 +8,38 @@ export function BetNowSecondHalfGoalSection({
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
+  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
-  const [showWatchlist, setShowWatchlist] = useState(true);
+  const [showWatchlist, setShowWatchlist] = useState(false);
+  const prevWatchlistIdsRef = useRef(new Set());
+  const [newlyPromotedIds, setNewlyPromotedIds] = useState(() => new Set());
 
   const allQualified = deck.qualified || [];
   const allWatchlist = deck.watchlist || [];
+
+  // Detect any hidden Watchlist match that just hit its target odds and auto-appeared in Qualified (GREEN)
+  useEffect(() => {
+    const prevWl = prevWatchlistIdsRef.current;
+    const promotedNow = [];
+    for (const q of allQualified) {
+      const mId = q.match?.id;
+      if (mId && prevWl.has(mId)) promotedNow.push(q);
+    }
+    if (promotedNow.length > 0) {
+      setNewlyPromotedIds((prev) => {
+        const next = new Set(prev);
+        promotedNow.forEach((p) => next.add(p.match.id));
+        return next;
+      });
+      promotedNow.forEach((p) => {
+        onNotifyToast?.(
+          `🟢 TARGET HIT (2H Goal): ${p.match.match} (${p.marketLabel} @${p.effectiveOdd.toFixed(2)}) auto-appeared on UI — Ready to Stake!`
+        );
+      });
+    }
+    prevWatchlistIdsRef.current = new Set(allWatchlist.map((w) => w.match?.id).filter(Boolean));
+  }, [allQualified, allWatchlist, onNotifyToast]);
 
   const todayCount = useMemo(() => allQualified.filter((t) => t.isToday).length, [allQualified]);
   const tomorrowCount = useMemo(() => allQualified.filter((t) => !t.isToday).length, [allQualified]);
@@ -161,14 +187,15 @@ export function BetNowSecondHalfGoalSection({
               : '0 Tomorrow Matches Currently Clear the Profitable 2H Goal Odds Floor (≥@1.18 +EV)'}
           </p>
           <p className="text-xs text-slate-400">
-            Sub-@1.18 or negative-EV 2nd-Half lines are strictly blocked; live <strong className="text-white">0–0 Halftime</strong> matches auto-promote here when odds drift into profitable +EV.
+            Hidden Watchlist games are auto-monitored every 30s — any game that hits its profitable 2H Goal target odds (or 0–0 HT drift) will{' '}
+            <strong className="text-emerald-300">automatically appear here in GREEN by itself</strong>.
             {visibleWatchlist.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowWatchlist(true)}
                 className="ml-2 font-bold text-rose-300 underline hover:text-rose-200 cursor-pointer"
               >
-                Show {visibleWatchlist.length} Red Watchlist Match(es) Waiting for Target Price →
+                View {visibleWatchlist.length} Hidden Watchlist Match(es) →
               </button>
             )}
           </p>
@@ -219,7 +246,11 @@ export function BetNowSecondHalfGoalSection({
                         }`}
                       >
                         <CheckCircle2 className="h-3 w-3" />
-                        {item.isHalftimeZeroZero ? 'LIVE 0–0 HT · BET NOW' : 'BET NOW 2H'}
+                        {item.isHalftimeZeroZero
+                          ? 'LIVE 0–0 HT · BET NOW'
+                          : newlyPromotedIds.has(m.id)
+                          ? '⚡ TARGET HIT · BET NOW 2H'
+                          : 'BET NOW 2H'}
                       </span>
                     </div>
 

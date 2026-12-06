@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, Eye, Flame, ShieldCheck } from 'lucide-react';
 import { getMatchPhase } from '../engine/analyzer.js';
 
@@ -8,12 +8,38 @@ export function BetNowOver15Section({
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
+  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
-  const [showWatchlist, setShowWatchlist] = useState(true);
+  const [showWatchlist, setShowWatchlist] = useState(false);
+  const prevWatchlistIdsRef = useRef(new Set());
+  const [newlyPromotedIds, setNewlyPromotedIds] = useState(() => new Set());
 
   const allQualified = deck.qualified || [];
   const allWatchlist = deck.watchlist || [];
+
+  // Detect any hidden Watchlist match that just hit its target odds and auto-appeared in Qualified (GREEN)
+  useEffect(() => {
+    const prevWl = prevWatchlistIdsRef.current;
+    const promotedNow = [];
+    for (const q of allQualified) {
+      const mId = q.match?.id;
+      if (mId && prevWl.has(mId)) promotedNow.push(q);
+    }
+    if (promotedNow.length > 0) {
+      setNewlyPromotedIds((prev) => {
+        const next = new Set(prev);
+        promotedNow.forEach((p) => next.add(p.match.id));
+        return next;
+      });
+      promotedNow.forEach((p) => {
+        onNotifyToast?.(
+          `🟢 TARGET HIT (Over 1.5): ${p.match.match} (${p.marketLabel} @${p.effectiveOdd.toFixed(2)}) auto-appeared on UI — Ready to Stake!`
+        );
+      });
+    }
+    prevWatchlistIdsRef.current = new Set(allWatchlist.map((w) => w.match?.id).filter(Boolean));
+  }, [allQualified, allWatchlist, onNotifyToast]);
 
   const todayCount = useMemo(() => allQualified.filter((t) => t.isToday).length, [allQualified]);
   const tomorrowCount = useMemo(() => allQualified.filter((t) => !t.isToday).length, [allQualified]);
@@ -161,14 +187,15 @@ export function BetNowOver15Section({
               : '0 Tomorrow Matches Currently Clear the Profitable Over 1.5 Odds Floor (≥@1.18 +EV)'}
           </p>
           <p className="text-xs text-slate-400">
-            Short-priced <strong className="text-white">@1.05–@1.17</strong> or negative-EV Over 1.5 lines are strictly excluded to protect profitability.
+            Hidden Watchlist games are auto-monitored every 30s — any game that hits its profitable Over 1.5 target odds will{' '}
+            <strong className="text-emerald-300">automatically appear here in GREEN by itself</strong>.
             {visibleWatchlist.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowWatchlist(true)}
                 className="ml-2 font-bold text-rose-300 underline hover:text-rose-200 cursor-pointer"
               >
-                Show {visibleWatchlist.length} Red Watchlist Match(es) Waiting for Target Price →
+                View {visibleWatchlist.length} Hidden Watchlist Match(es) →
               </button>
             )}
           </p>
@@ -215,7 +242,7 @@ export function BetNowOver15Section({
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
                         <CheckCircle2 className="h-3 w-3" />
-                        BET NOW O1.5
+                        {newlyPromotedIds.has(m.id) ? '⚡ TARGET HIT · BET NOW O1.5' : 'BET NOW O1.5'}
                       </span>
                     </div>
 

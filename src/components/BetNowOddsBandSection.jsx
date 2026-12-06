@@ -1,10 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   Clock,
   Eye,
-  ShieldAlert,
   ShieldCheck,
   Target,
 } from 'lucide-react';
@@ -81,20 +79,45 @@ export function BetNowOddsBandSection({
   subtitle,
   theme = 'emerald',
   deck = { qualified: [], watchlist: [], blockedProbation: [] },
-  probationList = [],
-  showProbationBanner = false,
   nowMs = Date.now(),
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
+  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
-  const [showWatchlist, setShowWatchlist] = useState(true);
+  const [showWatchlist, setShowWatchlist] = useState(false);
+  const prevWatchlistIdsRef = useRef(new Set());
+  const [newlyPromotedIds, setNewlyPromotedIds] = useState(() => new Set());
 
   const t = THEME_MAP[theme] || THEME_MAP.emerald;
   const allQualified = deck.qualified || [];
   const allWatchlist = deck.watchlist || [];
-  const allProbationBlocked = deck.blockedProbation || [];
+
+  // Detect any hidden Watchlist match that just hit its target odds and auto-appeared in Qualified (GREEN)
+  useEffect(() => {
+    const prevWl = prevWatchlistIdsRef.current;
+    const promotedNow = [];
+    for (const q of allQualified) {
+      const mId = q.match?.id;
+      if (mId && prevWl.has(mId)) {
+        promotedNow.push(q);
+      }
+    }
+    if (promotedNow.length > 0) {
+      setNewlyPromotedIds((prev) => {
+        const next = new Set(prev);
+        promotedNow.forEach((p) => next.add(p.match.id));
+        return next;
+      });
+      promotedNow.forEach((p) => {
+        onNotifyToast?.(
+          `🟢 TARGET HIT (${bandTitle}): ${p.match.match} (${p.marketLabel} @${p.effectiveOdd.toFixed(2)}) auto-appeared on UI — Ready to Stake!`
+        );
+      });
+    }
+    prevWatchlistIdsRef.current = new Set(allWatchlist.map((w) => w.match?.id).filter(Boolean));
+  }, [allQualified, allWatchlist, bandTitle, onNotifyToast]);
 
   const todayCount = useMemo(() => allQualified.filter((x) => x.isToday).length, [allQualified]);
   const tomorrowCount = useMemo(() => allQualified.filter((x) => !x.isToday).length, [allQualified]);
@@ -228,48 +251,23 @@ export function BetNowOddsBandSection({
         </div>
       </div>
 
-      {/* Lost-Team Serious Analysis Probation Banner (shown on High Value deck or whenever a match in this band is blocked by Probation) */}
-      {(showProbationBanner || allProbationBlocked.length > 0) && probationList.length > 0 && (
-        <div className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-4 py-3 text-xs space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-black uppercase tracking-wide text-rose-200 inline-flex items-center gap-1.5">
-              <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
-              Lost-Team Serious Analysis Probation Shield Active ({probationList.length} Club
-              {probationList.length === 1 ? '' : 's'} Locked)
-            </span>
-            <span className="rounded-md border border-rose-400/40 bg-rose-950/70 px-2 py-0.5 text-[10px] font-bold text-rose-200">
-              Requires 8/8 Deep In-Depth Analysis Gates (All +EV & Strict +5% EV Shield)
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2 text-[11px] text-rose-100/90">
-            {probationList.map((p) => (
-              <span
-                key={p.team}
-                className="rounded-lg border border-rose-500/35 bg-slate-950/80 px-2.5 py-1"
-              >
-                <strong className="text-white">{p.team}</strong> — {p.reason}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Qualified (GREEN — Ready to Stake) + Watchlist (RED — Waiting for Target Value Price, Auto-Turns Green) */}
+      {/* Qualified (GREEN — Always Visible, Auto-Appears When Watchlist Target Hits) + Optional Red Watchlist */}
       {visibleQualified.length === 0 && (!showWatchlist || visibleWatchlist.length === 0) ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5 text-center space-y-2">
           <p className={`text-sm font-black flex items-center justify-center gap-2 ${t.accentText}`}>
             <ShieldCheck className="h-4 w-4" />
-            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Games Currently Pass All {bandTitle} ({oddsRangeLabel}) Quality Gates
+            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Games Currently Ready to Stake in {bandTitle} ({oddsRangeLabel})
           </p>
           <p className="text-xs text-slate-400">
-            Every match is checked for <strong className="text-white">0 Team Fails</strong>, zero RLM/Cup/Trap flags, Probation clearance, and strict odds-band value every 30s.
+            Hidden Watchlist games are auto-monitored every 30s — any match that hits its target market odds will{' '}
+            <strong className="text-emerald-300">automatically appear here in GREEN by itself</strong>.
             {visibleWatchlist.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowWatchlist(true)}
                 className="ml-2 font-bold text-rose-300 underline hover:text-rose-200 cursor-pointer"
               >
-                Show {visibleWatchlist.length} Red Watchlist Game(s) Waiting for Target Price →
+                View {visibleWatchlist.length} Hidden Watchlist Game(s) →
               </button>
             )}
           </p>
@@ -316,7 +314,7 @@ export function BetNowOddsBandSection({
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
                         <CheckCircle2 className="h-3 w-3" />
-                        BET NOW
+                        {newlyPromotedIds.has(m.id) ? '⚡ TARGET HIT · BET NOW' : 'BET NOW'}
                       </span>
                     </div>
 
@@ -488,28 +486,7 @@ export function BetNowOddsBandSection({
         </div>
       )}
 
-      {/* Blocked by Probation Notice if any match in this band was stopped */}
-      {allProbationBlocked.length > 0 && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs space-y-1.5">
-          <p className="font-black text-rose-200 flex items-center gap-1.5">
-            <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
-            {allProbationBlocked.length} Match(es) Auto-Blocked in This Band by Lost-Team Serious Analysis Lock:
-          </p>
-          <div className="flex flex-wrap gap-2 text-[11px]">
-            {allProbationBlocked.map((b) => (
-              <button
-                key={b.key}
-                type="button"
-                onClick={() => onInspect(b.match)}
-                className="rounded-lg border border-rose-500/40 bg-slate-950/80 px-2.5 py-1 text-rose-200 hover:border-rose-400 cursor-pointer"
-              >
-                <strong>{b.match.match}</strong> ({b.marketLabel} @{b.effectiveOdd.toFixed(2)}) ·{' '}
-                {b.guardReason} — Inspect →
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* 8-Gate Lost-Game Shield runs silently in engine (hidden from UI) */}
     </section>
   );
 }

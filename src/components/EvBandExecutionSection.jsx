@@ -1,10 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   Clock,
   Eye,
-  ShieldAlert,
   ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
@@ -52,18 +50,43 @@ export function EvBandExecutionSection({
   subtitle,
   theme = 'emerald',
   deck = { qualified: [], watchlist: [], blockedProbation: [] },
-  probationList = [],
-  showDeepShieldBanner = false,
   nowMs = Date.now(),
   onInspect,
+  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
-  const [showWatchlist, setShowWatchlist] = useState(true);
+  const [showWatchlist, setShowWatchlist] = useState(false);
+  const prevWatchlistIdsRef = useRef(new Set());
+  const [newlyPromotedIds, setNewlyPromotedIds] = useState(() => new Set());
 
   const t = EV_THEME_MAP[theme] || EV_THEME_MAP.emerald;
   const allQualified = deck.qualified || [];
   const allWatchlist = deck.watchlist || [];
-  const allProbationBlocked = deck.blockedProbation || [];
+
+  // Detect any hidden Watchlist match that just hit its target odds and auto-appeared in Qualified (GREEN)
+  useEffect(() => {
+    const prevWl = prevWatchlistIdsRef.current;
+    const promotedNow = [];
+    for (const q of allQualified) {
+      const mId = q.match?.id;
+      if (mId && prevWl.has(mId)) {
+        promotedNow.push(q);
+      }
+    }
+    if (promotedNow.length > 0) {
+      setNewlyPromotedIds((prev) => {
+        const next = new Set(prev);
+        promotedNow.forEach((p) => next.add(p.match.id));
+        return next;
+      });
+      promotedNow.forEach((p) => {
+        onNotifyToast?.(
+          `🟢 TARGET HIT (${badgeTitle}): ${p.match.match} (${p.marketLabel} @${p.effectiveOdd.toFixed(2)}) auto-appeared on UI — Ready to Stake!`
+        );
+      });
+    }
+    prevWatchlistIdsRef.current = new Set(allWatchlist.map((w) => w.match?.id).filter(Boolean));
+  }, [allQualified, allWatchlist, badgeTitle, onNotifyToast]);
 
   const todayCount = useMemo(() => allQualified.filter((x) => x.isToday).length, [allQualified]);
   const tomorrowCount = useMemo(() => allQualified.filter((x) => !x.isToday).length, [allQualified]);
@@ -172,68 +195,24 @@ export function EvBandExecutionSection({
         </div>
       </div>
 
-      {/* 8-Gate Deep In-Depth Lost-Game Analysis Shield (All Positive EV ≥ 0.0% & Strict +5% EV ≥ +5.0%) */}
-      {(showDeepShieldBanner || allProbationBlocked.length > 0) && probationList.length > 0 && (
-        <div className="rounded-xl border border-rose-500/50 bg-rose-950/30 px-4 py-3 text-xs space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-black uppercase tracking-wide text-rose-200 inline-flex items-center gap-1.5">
-              <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
-              8-Gate Deep In-Depth Lost-Game Analysis Shield Active — Protecting All Positive EV (≥0.0%) &amp; Strict +5% EV
-            </span>
-            <span className="rounded-md border border-rose-400/45 bg-rose-950/80 px-2 py-0.5 text-[10px] font-bold text-rose-200">
-              Mandatory 8/8 Deep Audit Before Any Next Tip
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2 text-[11px] text-rose-100/90">
-            {probationList.map((p) => (
-              <span
-                key={p.team}
-                className="rounded-lg border border-rose-500/35 bg-slate-950/80 px-2.5 py-1"
-              >
-                <strong className="text-white">{p.team}</strong> — {p.reason}
-              </span>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1.5 text-[10px] text-rose-200/90">
-            {[
-              '1. 0 Team Fails',
-              '2. ≥19/21 PASS',
-              '3. Zero RLM (≥0%) & Sharp Vig ≤106.5%',
-              '4. Confirmed Starting XI & EV ≥+5%',
-              '5. ≥78% 1X / ≥82% X2 Dominance',
-              '6. xG Diff ≥+0.45 & Opp xG ≤1.15',
-              '7. Domestic League Only (No Cup/Fatigue/Travel)',
-              '8. No High-Odds Away X2 >@1.40',
-            ].map((g) => (
-              <span
-                key={g}
-                className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-semibold"
-              >
-                {g}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Full-Size Cards Grid: GREEN (Ready to Stake inside EV band) + RED (Waiting for Target Price, Auto-Turns Green) */}
+      {/* Full-Size Cards Grid: GREEN (Always Visible, Auto-Appears When Watchlist Target Hits) + Optional Red Watchlist */}
       {visibleQualified.length === 0 && (!showWatchlist || visibleWatchlist.length === 0) ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5 text-center space-y-2">
           <p className={`text-sm font-black flex items-center justify-center gap-2 ${t.accentText}`}>
             <ShieldCheck className="h-4 w-4" />
-            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Games Currently Fall Inside {evRangeLabel}
+            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Games Currently Ready Inside {evRangeLabel}
           </p>
           <p className="text-xs text-slate-400">
-            Live odds are scanned automatically every 30s — any clean zero-trap match entering{' '}
-            <strong className="text-white">{evRangeLabel}</strong> promotes here automatically in{' '}
-            <strong className="text-emerald-300">GREEN</strong>.
+            Hidden Watchlist games are auto-monitored every 30s — any game that hits its target odds in{' '}
+            <strong className="text-white">{evRangeLabel}</strong> will{' '}
+            <strong className="text-emerald-300">automatically appear here in GREEN by itself</strong>.
             {visibleWatchlist.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowWatchlist(true)}
                 className="ml-2 font-bold text-rose-300 underline hover:text-rose-200 cursor-pointer"
               >
-                Show {visibleWatchlist.length} Red Watchlist Game(s) Waiting for Target Price →
+                View {visibleWatchlist.length} Hidden Watchlist Game(s) →
               </button>
             )}
           </p>
@@ -283,7 +262,7 @@ export function EvBandExecutionSection({
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
                         <CheckCircle2 className="h-3 w-3" />
-                        BET NOW
+                        {newlyPromotedIds.has(m.id) ? '⚡ TARGET HIT · BET NOW' : 'BET NOW'}
                       </span>
                     </div>
 
@@ -449,28 +428,7 @@ export function EvBandExecutionSection({
         </div>
       )}
 
-      {/* Any match auto-blocked by the 8/8 Deep In-Depth Lost-Game Analysis Shield */}
-      {allProbationBlocked.length > 0 && (
-        <div className="rounded-xl border border-rose-500/45 bg-rose-950/35 p-3 text-xs space-y-1.5">
-          <p className="font-black text-rose-200 flex items-center gap-1.5">
-            <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
-            {allProbationBlocked.length} Match(es) Auto-Blocked by 8-Gate Deep In-Depth Lost-Game Analysis Lock:
-          </p>
-          <div className="flex flex-wrap gap-2 text-[11px]">
-            {allProbationBlocked.map((b) => (
-              <button
-                key={b.key}
-                type="button"
-                onClick={() => onInspect(b.match)}
-                className="rounded-lg border border-rose-500/40 bg-slate-950/80 px-2.5 py-1 text-rose-200 hover:border-rose-400 cursor-pointer"
-              >
-                <strong>{b.match.match}</strong> ({b.marketLabel} @{b.effectiveOdd.toFixed(2)}) ·{' '}
-                {b.guardReason} — Deep Audit →
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* 8-Gate Lost-Game Shield runs silently in engine (hidden from UI) */}
     </section>
   );
 }
