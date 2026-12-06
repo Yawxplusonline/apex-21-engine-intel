@@ -417,6 +417,9 @@ export function buildAnalyzedSystemMatch(raw) {
     o1,
     ox,
     o2,
+    marketTotalLine: Number.isFinite(Number(raw.marketTotalLine)) ? Number(raw.marketTotalLine) : null,
+    marketOverOdd: Number.isFinite(Number(raw.marketOverOdd)) ? Number(raw.marketOverOdd) : null,
+    marketUnderOdd: Number.isFinite(Number(raw.marketUnderOdd)) ? Number(raw.marketUnderOdd) : null,
     ppgH,
     ppgA,
     gfPerGameH: Number.isFinite(Number(raw.gfPerGameH)) ? Number(raw.gfPerGameH) : null,
@@ -431,10 +434,10 @@ export function buildAnalyzedSystemMatch(raw) {
     bothVerified,
   });
 
-  // Compute realistic Over 1.5 odd from Dixon-Coles when feed doesn't supply a real o15 quote (prevents fake @1.38 leakage)
+  // Compute realistic Over 1.5 odd from real market O/U line when available (prevents fake @1.38 leakage)
   const o15 = hasRealO15
     ? safeOdd(raw.o15, 1.3)
-    : Number(Math.max(1.08, quant.fairOdds.over15 * 0.96).toFixed(2));
+    : quant.marketBookieOdds?.over15 || Number(Math.max(1.08, quant.fairOdds.over15 * 0.96).toFixed(2));
 
   // 2. Independent EV-Aware Market Selection (respecting strict Denmark Over 1.5 / others 1X or X2 rules)
   let pick = '1X';
@@ -1036,7 +1039,7 @@ export function buildAnalyzedSystemMatch(raw) {
   const probOver05Pct = Number((quant.probs.over05 * 100).toFixed(1));
   const estOddOver15 = hasRealO15
     ? o15
-    : Number(Math.max(1.08, quant.fairOdds.over15 * 0.96).toFixed(2));
+    : quant.marketBookieOdds?.over15 || Number(Math.max(1.08, quant.fairOdds.over15 * 0.96).toFixed(2));
   const estOddOver05 = Number(Math.max(1.02, quant.fairOdds.over05 * 0.97).toFixed(2));
   const evOver15Pct = computeExpectedValue(quant.probs.over15, estOddOver15);
   const evOver05Pct = computeExpectedValue(quant.probs.over05, estOddOver05);

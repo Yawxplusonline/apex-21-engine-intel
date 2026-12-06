@@ -30,9 +30,15 @@ import {
 } from './engine/storage.js';
 import { MatchCard } from './components/MatchCard.jsx';
 import { BetNowSection } from './components/BetNowSection.jsx';
+import { BetNowOver15Section } from './components/BetNowOver15Section.jsx';
+import { BetNowSecondHalfGoalSection } from './components/BetNowSecondHalfGoalSection.jsx';
 import { SmartCashSection } from './components/SmartCashSection.jsx';
 import { GreenLightSniperPanel } from './components/GreenLightSniperPanel.jsx';
-import { buildUnifiedSniperTips } from './engine/sniper.js';
+import {
+  buildBetNowOver15Tips,
+  buildBetNowSecondHalfGoalTips,
+  buildUnifiedSniperTips,
+} from './engine/sniper.js';
 import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
 import { FiveMinuteIntervalSection } from './components/FiveMinuteIntervalSection.jsx';
 import { GoalStepDownSection } from './components/GoalStepDownSection.jsx';
@@ -43,6 +49,8 @@ import { AuditModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
   { href: '#bet-now-section', label: '🟢 Bet Now', highlight: true },
+  { href: '#bet-now-over15-section', label: '⚽ Bet Now Over 1.5', highlightCyan: true },
+  { href: '#bet-now-2h-goal-section', label: '⏱️ Bet Now 2H Goal', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
   { href: '#sniper-section', label: 'Green-Light Sniper' },
   { href: '#pillars-section', label: '21-Pillar Core' },
@@ -426,6 +434,29 @@ export default function App() {
     [todayMatches, tomorrowMatches, nowMs, evMode]
   );
 
+  // Separate Dedicated Profitable-Odds Decks: Bet Now Over 1.5 & Bet Now 2H Goal
+  const over15Deck = useMemo(
+    () =>
+      buildBetNowOver15Tips({
+        todayMatches,
+        tomorrowMatches,
+        nowMs,
+        evMode,
+      }),
+    [todayMatches, tomorrowMatches, nowMs, evMode]
+  );
+
+  const secondHalfGoalDeck = useMemo(
+    () =>
+      buildBetNowSecondHalfGoalTips({
+        todayMatches,
+        tomorrowMatches,
+        nowMs,
+        evMode,
+      }),
+    [todayMatches, tomorrowMatches, nowMs, evMode]
+  );
+
   const handleSyncFromBookmakers = useCallback(
     async (manual = false) => {
       setSyncing(true);
@@ -611,6 +642,10 @@ export default function App() {
                 className={`shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
                   item.highlight
                     ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                    : item.highlightCyan
+                    ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30'
+                    : item.highlightViolet
+                    ? 'border-violet-400/60 bg-violet-500/20 text-violet-200 hover:bg-violet-500/30'
                     : item.highlightAmber
                     ? 'border-amber-400/60 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
                     : 'border-slate-800 bg-slate-900/80 font-semibold text-slate-300 hover:border-emerald-500/45 hover:text-emerald-300'
@@ -667,6 +702,24 @@ export default function App() {
         {/* Bet Now — Dedicated Green-Light Execution Deck */}
         <BetNowSection
           tips={allSniperTips}
+          evMode={evMode}
+          onEvModeChange={handleEvModeChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
+        {/* Bet Now Over 1.5 — Separate Dedicated Profitable Over 1.5 Goals Deck */}
+        <BetNowOver15Section
+          deck={over15Deck}
+          evMode={evMode}
+          onEvModeChange={handleEvModeChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
+        {/* Bet Now 2H Goal — Separate Dedicated Profitable 2nd-Half Goal Deck */}
+        <BetNowSecondHalfGoalSection
+          deck={secondHalfGoalDeck}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}

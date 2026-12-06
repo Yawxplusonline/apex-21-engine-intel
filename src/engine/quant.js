@@ -181,11 +181,42 @@ function solveMarketImpliedLambdas(mktP1, mktPX, mktP2, defaultTotal, rho) {
   };
 }
 
+// Invert real bookmaker Over/Under total line (e.g., O/U 2.5 @ 1.87 / 1.91) into exact market-implied total λ
+export function solveTotalLambdaFromMarketOU(totalLine, overOdd, underOdd) {
+  const line = Number(totalLine);
+  const oOver = Number(overOdd);
+  const oUnder = Number(underOdd);
+  if (!Number.isFinite(line) || line < 0.5 || line > 5.5) return null;
+  if (!Number.isFinite(oOver) || oOver <= 1.01 || !Number.isFinite(oUnder) || oUnder <= 1.01) return null;
+
+  const qOver = 1 / oOver;
+  const qUnder = 1 / oUnder;
+  const pOverTarget = qOver / (qOver + qUnder);
+  const maxUnderGoals = Math.floor(line); // e.g., for 2.5, Under means <= 2 goals
+
+  let lo = 0.6;
+  let hi = 5.8;
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    let pUnder = 0;
+    for (let g = 0; g <= maxUnderGoals; g++) {
+      pUnder += poissonPmf(g, mid);
+    }
+    const pOver = 1 - pUnder;
+    if (pOver < pOverTarget) lo = mid;
+    else hi = mid;
+  }
+  return Number(((lo + hi) / 2).toFixed(3));
+}
+
 export function computeDixonColesModel({
   leagueId,
   o1 = 2.1,
   ox = 3.1,
   o2 = 3.5,
+  marketTotalLine = null,
+  marketOverOdd = null,
+  marketUnderOdd = null,
   ppgH = 1.6,
   ppgA = 1.25,
   gfPerGameH = null,
@@ -208,18 +239,30 @@ export function computeDixonColesModel({
   const mktPX = shin.pX;
   const mktP2 = shin.p2;
 
+  const mktTotalFromOU = solveTotalLambdaFromMarketOU(marketTotalLine, marketOverOdd, marketUnderOdd);
+
   const { mktLambdaH, mktLambdaA } = solveMarketImpliedLambdas(
     mktP1,
     mktPX,
     mktP2,
-    lgAvg * 2.0,
+    mktTotalFromOU || lgAvg * 2.0,
     base.rho
   );
 
-  // 2. Fundamental Alpha Signal (Observed GF/GA + PPG Form Gap vs Market Implied Strength)
+  // Market-implied total goals & bookmaker baseline Over 1.5 / 2H Goal prices (before fundamental alpha)
+  const marketTotalXg = Number((mktTotalFromOU || mktLambdaH + mktLambdaA).toFixed(2));
+  const mktProbOver15 = Math.max(0.05, Math.min(0.96, 1 - Math.exp(-marketTotalXg) * (1 + marketTotalXg)));
+  const mktProb2HGoal = Math.max(0.05, Math.min(0.95, 1 - Math.exp(-(marketTotalXg * 0.56))));
+  const marketBookieOdds = {
+    over15: Number(Math.max(1.06, (1 / mktProbOver15) * 0.955).toFixed(2)),
+    secondHalfGoal: Number(Math.max(1.06, (1 / mktProb2HGoal) * 0.955).toFixed(2)),
+  };
+
+  // 2. Fundamental Alpha Signal (Observed GF/GA Net + Total Goals Rate + PPG Form Gap vs Market Baseline)
   let hasRealGoalRates = false;
   let alphaH = 1.0;
   let alphaA = 1.0;
+  let totalGoalsAlpha = 1.0;
 
   if (
     Number.isFinite(gfPerGameH) &&
@@ -238,6 +281,15 @@ export function computeDixonColesModel({
     const netDelta = Math.max(-cap, Math.min(cap, (obsNetH - mktNetH) * 0.09));
     alphaH += netDelta;
     alphaA -= netDelta;
+
+    // Bounded Total-Goals Fundamental Alpha from real observed GF/g + GA/g vs market total expectation
+    const obsTotal = (gfPerGameH + gaPerGameA + gfPerGameA + gaPerGameH) / 2;
+    const totalCap = context === 'CUP_VARIANCE' ? 0.06 : 0.16;
+    const totalShift = Math.max(
+      -totalCap,
+      Math.min(totalCap, ((obsTotal - marketTotalXg) / Math.max(1.6, marketTotalXg)) * 0.55)
+    );
+    totalGoalsAlpha = 1 + totalShift;
   }
 
   // PPG Form Superiority Alpha (captures strong recent dominance like Arsenal 2.42 vs 1.67 or Newcastle 1.33 vs 0.67)
@@ -249,8 +301,8 @@ export function computeDixonColesModel({
   alphaH += ppgShift;
   alphaA -= ppgShift;
 
-  let lambdaH = mktLambdaH * Math.max(0.76, Math.min(1.26, alphaH));
-  let lambdaA = mktLambdaA * Math.max(0.76, Math.min(1.26, alphaA));
+  let lambdaH = mktLambdaH * Math.max(0.76, Math.min(1.26, alphaH)) * totalGoalsAlpha;
+  let lambdaA = mktLambdaA * Math.max(0.76, Math.min(1.26, alphaA)) * totalGoalsAlpha;
 
   // Elite clash home-fortress protection when both verified targets meet
   if (bothVerified) {
@@ -313,6 +365,9 @@ export function computeDixonColesModel({
     lambdaH,
     lambdaA,
     totalXg: Number(totalLambda.toFixed(2)),
+    marketTotalXg,
+    hasMarketTotalOU: Boolean(mktTotalFromOU),
+    marketBookieOdds,
     shinZ: shin.shinZ,
     hasRealGoalRates,
     scoreGrid,

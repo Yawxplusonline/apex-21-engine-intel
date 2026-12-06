@@ -6,7 +6,12 @@
 // - High-Probability Floor (>=70% on Core 1X/X2, 10m Interval, Step-Down & 0-0 HT Pivot)
 
 import { getMatchPhase } from './analyzer.js';
-import { classifyEvBand, computeExpectedValue, computeQuarterKellyStake } from './quant.js';
+import {
+  classifyEvBand,
+  computeExpectedValue,
+  computeHalfSplitModel,
+  computeQuarterKellyStake,
+} from './quant.js';
 
 export const SNIPER_CATEGORIES = [
   { id: 'ALL', label: 'All Systems' },
@@ -257,4 +262,313 @@ export function buildUnifiedSniperTips({
       progressPct,
     };
   });
+}
+
+/**
+ * Dedicated Builder 1: Bet Now Over 1.5 Goals (Profitable Odds Only)
+ * Scans all active Today & Tomorrow system fixtures for strictly profitable Over 1.5 Goals tips:
+ * - Profitable Odds Floor: Odd >= 1.18 (blocks low-paying 1.05-1.17 trap lines)
+ * - Dixon-Coles Model Floor: Prob >= 74% & Combined xG >= 2.40
+ * - Positive EV vs. Real Market Total Line: EV >= +2.0% (Tiered) / >= +5.0% (Strict)
+ * - Zero Structural Traps: no Cup Variance, no Trap, no Low-Block Visitor, no Severe Weather, Overround <= 108.5%
+ */
+export function buildBetNowOver15Tips({
+  todayMatches = [],
+  tomorrowMatches = [],
+  nowMs = Date.now(),
+  evMode = 'STANDARD',
+}) {
+  const strictFivePct = evMode === 'STRICT_5PCT';
+  const minEvGate = strictFivePct ? 5.0 : 2.0;
+  const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
+  const pool = [
+    ...activeToday.map((m) => ({ match: m, isToday: true })),
+    ...tomorrowMatches.map((m) => ({ match: m, isToday: false })),
+  ];
+
+  const evaluated = [];
+
+  for (const { match: m, isToday } of pool) {
+    if (!m?.quant?.probs?.over15) continue;
+
+    const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
+    const isHighJuice = Number(m.overround ?? 105) > 108.5;
+    const isCrashed = Boolean(m.steamForensics?.isCrashedBottom);
+    const lowBlockRisk = Boolean(
+      m.goalStepDown?.lowBlockVisitorRisk ||
+        (Number.isFinite(Number(m.gaPerGameA)) &&
+          Number(m.gaPerGameA) < 0.85 &&
+          m.quant.lambdaA < 0.85)
+    );
+    const severeWeather = Boolean(
+      m.weather &&
+        (m.weather.precipMm >= 4.0 || m.weather.windKmh >= 35 || m.weather.elevationM >= 2000)
+    );
+
+    const isStepDownO15Club = Boolean(m.goalStepDown?.tiers?.includes('OVER_15'));
+    const isDenmarkO15 = m.league === 'denmark2';
+
+    // Fundamental Dixon-Coles Over 1.5 probability (with small verified high-scoring club DNA calibration)
+    const rawProbO15 = m.quant.probs.over15;
+    const dnaBoost = !lowBlockRisk && (isStepDownO15Club || isDenmarkO15) ? 0.025 : 0;
+    const modelProb = Math.min(0.95, rawProbO15 + dnaBoost);
+    const fairOdd = Number((1 / Math.max(0.05, modelProb)).toFixed(2));
+
+    // Real bookmaker Over 1.5 odd (real o15 quote or derived from real ESPN O/U total line)
+    const baseMarketOdd = m.hasRealO15
+      ? Number(m.o15)
+      : Number(m.quant.marketBookieOdds?.over15 || m.o15 || 1.22);
+    // Live 15'-25' 0-0 drift boost on Football.com
+    const effectiveOdd = m.isLive15to25ZeroZero
+      ? Number(Math.max(baseMarketOdd * 1.12, 1.28).toFixed(2))
+      : Number(baseMarketOdd.toFixed(2));
+
+    const targetOdd = Number(
+      Math.max(1.18, fairOdd * (strictFivePct ? 1.05 : 1.02)).toFixed(2)
+    );
+    const liveEv = computeExpectedValue(modelProb, effectiveOdd);
+    const evBand = classifyEvBand(liveEv);
+
+    const guardReason = isCupOrTrap
+      ? 'CUP / TRAP GUARD'
+      : severeWeather
+      ? 'WEATHER / ALTITUDE GUARD'
+      : lowBlockRisk
+      ? 'LOW-BLOCK VISITOR GUARD'
+      : isHighJuice
+      ? 'HIGH JUICE >108.5%'
+      : isCrashed
+      ? 'CRASHED BOTTOM GUARD'
+      : effectiveOdd < 1.18
+      ? `ODD < 1.18 FLOOR (@${effectiveOdd.toFixed(2)})`
+      : null;
+
+    const meetsModelGate = modelProb >= 0.74 && Number(m.quant.totalXg || 0) >= 2.4;
+    const rawQk = !guardReason && meetsModelGate ? computeQuarterKellyStake(modelProb, effectiveOdd, 1.18) : 0;
+    let liveKelly = 0;
+    if (rawQk > 0) {
+      if (strictFivePct) {
+        liveKelly = liveEv >= 5.0 ? rawQk : 0;
+      } else {
+        const tierCap = liveEv >= 5.0 ? 3.0 : liveEv >= 3.0 ? 1.5 : liveEv >= 2.0 ? 1.25 : 0;
+        liveKelly = tierCap > 0 ? Number(Math.min(tierCap, rawQk).toFixed(2)) : 0;
+      }
+    }
+
+    const qualified =
+      !guardReason &&
+      meetsModelGate &&
+      effectiveOdd >= 1.18 &&
+      liveEv >= minEvGate &&
+      liveKelly > 0;
+
+    const tags = [];
+    if (isDenmarkO15) tags.push('🇩🇰 Denmark O1.5 System');
+    if (isStepDownO15Club) tags.push('Ex-O2.5 Step-Down Club');
+    if (m.quant.hasMarketTotalOU) tags.push(`Live O/U ${m.marketTotalLine} Calibrated`);
+    if (m.quant.hasRealGoalRates) tags.push('Real Standings GF/GA');
+    if (m.isLive15to25ZeroZero) tags.push("⚡ Live 15'–25' (0–0) Drift");
+
+    evaluated.push({
+      key: `bn-o15::${m.id}`,
+      match: m,
+      isToday,
+      marketLabel: 'Over 1.5 Goals',
+      footballComPath: 'Football.com → Goals → Over/Under → Over 1.5',
+      effectiveOdd,
+      fairOdd,
+      targetOdd,
+      modelProb,
+      modelProbPct: Number((modelProb * 100).toFixed(1)),
+      combinedXg: m.quant.totalXg,
+      marketTotalXg: m.quant.marketTotalXg ?? m.quant.totalXg,
+      liveEv,
+      evBand,
+      liveKelly,
+      qualified,
+      guardReason,
+      meetsModelGate,
+      tags,
+    });
+  }
+
+  const sortFn = (a, b) =>
+    Number(b.isToday) - Number(a.isToday) ||
+    b.liveEv - a.liveEv ||
+    b.modelProb - a.modelProb;
+
+  return {
+    qualified: evaluated.filter((x) => x.qualified).sort(sortFn),
+    watchlist: evaluated
+      .filter((x) => !x.qualified && x.meetsModelGate && !x.guardReason?.includes('CUP'))
+      .sort(sortFn),
+    totalScanned: evaluated.length,
+  };
+}
+
+/**
+ * Dedicated Builder 2: Bet Now 2H Goal (2nd Half Over 0.5 Goals — Profitable Odds Only)
+ * Scans all active Today & Tomorrow system fixtures using Half-Split Poisson math:
+ * - Profitable Odds Floor: Odd >= 1.18 (never low-value 1.08-1.15 odds)
+ * - 2nd-Half Model Floor: P(2H Goal) >= 76.0% (λ_2H >= 1.43)
+ * - Positive EV vs. Real Market 2H Line: EV >= +2.0% (Tiered) / >= +5.0% (Strict)
+ * - Boosts from 11 Verified 2H Anchor Clubs, E12 5-Sub Bench Depth, E13 Opponent Fatigue & Live 0-0 HT Drift
+ * - Zero Structural Traps: no Cup Variance, no Trap, no Severe Weather, Overround <= 108.5%
+ */
+export function buildBetNowSecondHalfGoalTips({
+  todayMatches = [],
+  tomorrowMatches = [],
+  nowMs = Date.now(),
+  evMode = 'STANDARD',
+}) {
+  const strictFivePct = evMode === 'STRICT_5PCT';
+  const minEvGate = strictFivePct ? 5.0 : 2.0;
+  const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
+  const pool = [
+    ...activeToday.map((m) => ({ match: m, isToday: true })),
+    ...tomorrowMatches.map((m) => ({ match: m, isToday: false })),
+  ];
+
+  const evaluated = [];
+
+  for (const { match: m, isToday } of pool) {
+    if (!m?.quant?.totalXg) continue;
+
+    const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
+    const isHighJuice = Number(m.overround ?? 105) > 108.5;
+    const isCrashed = Boolean(m.steamForensics?.isCrashedBottom);
+    const severeWeather = Boolean(
+      m.weather &&
+        (m.weather.precipMm >= 4.0 || m.weather.windKmh >= 35 || m.weather.elevationM >= 2000)
+    );
+
+    const hasAnchorClub = Boolean(m.secondHalfHighest?.qualified);
+    const isCore100Anchor = Boolean(m.secondHalfHighest?.isCore100);
+    const isHalftimeZeroZero = Boolean(
+      m.secondHalfHighest?.isHalftimeZeroZero || m.highXgHtPivot?.isHalftimeZeroZero
+    );
+
+    const lowBlockRisk =
+      !hasAnchorClub &&
+      Boolean(
+        m.goalStepDown?.lowBlockVisitorRisk ||
+          (Number.isFinite(Number(m.gaPerGameA)) &&
+            Number(m.gaPerGameA) < 0.85 &&
+            m.quant.lambdaA < 0.85)
+      );
+
+    // Compute exact Half-Split 2nd-Half expected goals (λ_2H)
+    const baseHalf = computeHalfSplitModel(m.quant.totalXg, hasAnchorClub, isCore100Anchor);
+    let lambda2H = baseHalf.lambda2H;
+
+    // E12 Bench Depth late finisher lift (post-60' impact subs)
+    const strongBench = Boolean(
+      m.benchDepth && (m.benchDepth.homeScore >= 7.8 || m.benchDepth.awayScore >= 7.8)
+    );
+    if (strongBench) lambda2H *= 1.03;
+
+    // E13 Opponent Fatigue late-concede lift (<68h rest or >1,500 km travel)
+    const fatigueLateLift = Boolean(
+      (Number.isFinite(Number(m.restHoursHome)) && Number(m.restHoursHome) < 68) ||
+        (Number.isFinite(Number(m.restHoursAway)) && Number(m.restHoursAway) < 68) ||
+        (Number.isFinite(Number(m.awayTravelKm)) && Number(m.awayTravelKm) > 1500)
+    );
+    if (fatigueLateLift) lambda2H *= 1.03;
+
+    lambda2H = Number(Math.min(3.2, lambda2H).toFixed(2));
+    const modelProb = Math.min(0.955, 1 - Math.exp(-lambda2H));
+    const fairOdd = Number((1 / Math.max(0.05, modelProb)).toFixed(2));
+
+    // Real market-derived Football.com 2H Over 0.5 odd (from real ESPN O/U total line)
+    const baseBookie2H = Number(m.quant.marketBookieOdds?.secondHalfGoal || 1.24);
+    const effectiveOdd = isHalftimeZeroZero
+      ? Number(Math.max(baseBookie2H * 1.08, 1.25).toFixed(2))
+      : Number(baseBookie2H.toFixed(2));
+
+    const targetOdd = Number(
+      Math.max(1.18, fairOdd * (strictFivePct ? 1.05 : 1.02)).toFixed(2)
+    );
+    const liveEv = computeExpectedValue(modelProb, effectiveOdd);
+    const evBand = classifyEvBand(liveEv);
+
+    const guardReason = isCupOrTrap
+      ? 'CUP / TRAP GUARD'
+      : severeWeather
+      ? 'WEATHER / ALTITUDE GUARD'
+      : lowBlockRisk
+      ? 'LOW-BLOCK 0–0 TRAP GUARD'
+      : isHighJuice
+      ? 'HIGH JUICE >108.5%'
+      : isCrashed
+      ? 'CRASHED BOTTOM GUARD'
+      : effectiveOdd < 1.18
+      ? `ODD < 1.18 FLOOR (@${effectiveOdd.toFixed(2)})`
+      : null;
+
+    const meetsModelGate = modelProb >= 0.76 && lambda2H >= 1.43;
+    const rawQk = !guardReason && meetsModelGate ? computeQuarterKellyStake(modelProb, effectiveOdd, 1.18) : 0;
+    let liveKelly = 0;
+    if (rawQk > 0) {
+      if (strictFivePct) {
+        liveKelly = liveEv >= 5.0 ? rawQk : 0;
+      } else {
+        const tierCap = liveEv >= 5.0 ? 3.0 : liveEv >= 3.0 ? 1.5 : liveEv >= 2.0 ? 1.25 : 0;
+        liveKelly = tierCap > 0 ? Number(Math.min(tierCap, rawQk).toFixed(2)) : 0;
+      }
+    }
+
+    const qualified =
+      !guardReason &&
+      meetsModelGate &&
+      effectiveOdd >= 1.18 &&
+      liveEv >= minEvGate &&
+      liveKelly > 0;
+
+    const tags = [];
+    if (isHalftimeZeroZero) tags.push('⚡ LIVE 0–0 HT DRIFT');
+    if (hasAnchorClub) tags.push('Verified 2H Anchor Club');
+    if (strongBench) tags.push('E12 Finisher Bench');
+    if (fatigueLateLift) tags.push('E13 Late Fatigue Edge');
+    if (m.quant.hasMarketTotalOU) tags.push(`O/U ${m.marketTotalLine} Calibrated`);
+
+    evaluated.push({
+      key: `bn-2h::${m.id}`,
+      match: m,
+      isToday,
+      isHalftimeZeroZero,
+      hasAnchorClub,
+      marketLabel: isHalftimeZeroZero ? '⚡ LIVE 2nd Half Over 0.5' : '2nd Half — Over 0.5 Goals',
+      footballComPath: 'Football.com → Halves → 2nd Half Over/Under → Over 0.5',
+      effectiveOdd,
+      fairOdd,
+      targetOdd,
+      modelProb,
+      modelProbPct: Number((modelProb * 100).toFixed(1)),
+      lambda1H: baseHalf.lambda1H,
+      lambda2H,
+      combinedXg: m.quant.totalXg,
+      liveEv,
+      evBand,
+      liveKelly,
+      qualified,
+      guardReason,
+      meetsModelGate,
+      tags,
+    });
+  }
+
+  const sortFn = (a, b) =>
+    Number(b.isHalftimeZeroZero) - Number(a.isHalftimeZeroZero) ||
+    Number(b.isToday) - Number(a.isToday) ||
+    Number(b.hasAnchorClub) - Number(a.hasAnchorClub) ||
+    b.liveEv - a.liveEv ||
+    b.modelProb - a.modelProb;
+
+  return {
+    qualified: evaluated.filter((x) => x.qualified).sort(sortFn),
+    watchlist: evaluated
+      .filter((x) => !x.qualified && x.meetsModelGate && !x.guardReason?.includes('CUP'))
+      .sort(sortFn),
+    totalScanned: evaluated.length,
+  };
 }

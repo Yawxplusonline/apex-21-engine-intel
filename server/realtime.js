@@ -363,6 +363,10 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
   const ox = americanToDecimal(odds?.moneyline?.draw?.close?.odds ?? odds?.drawOdds?.moneyLine);
   const o2 = americanToDecimal(odds?.moneyline?.away?.close?.odds ?? odds?.awayTeamOdds?.moneyLine);
 
+  const marketTotalLine = Number.isFinite(Number(odds?.overUnder)) ? Number(odds.overUnder) : null;
+  const marketOverOdd = americanToDecimal(odds?.total?.over?.close?.odds ?? odds?.overOdds);
+  const marketUnderOdd = americanToDecimal(odds?.total?.under?.close?.odds ?? odds?.underOdds);
+
   const openO1 = americanToDecimal(odds?.moneyline?.home?.open?.odds);
   const openOx = americanToDecimal(odds?.moneyline?.draw?.open?.odds);
   const openO2 = americanToDecimal(odds?.moneyline?.away?.open?.odds);
@@ -417,6 +421,9 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
     o1: o1 || defaultO1,
     ox: ox || defaultOx,
     o2: o2 || defaultO2,
+    marketTotalLine,
+    marketOverOdd,
+    marketUnderOdd,
     openPickOdd: openPickOdd || undefined,
     ppgH,
     ppgA,
