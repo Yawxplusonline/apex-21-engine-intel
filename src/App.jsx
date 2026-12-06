@@ -199,12 +199,24 @@ export default function App() {
 
       saveSlates(today.isoDate, updatedMatches, tomorrow.isoDate, mergedTomorrow);
 
-      // Persist updated ledger entries (including closing odds & settlements) to backend
+      // Persist updated ledger entries & adopt any server-backfilled past FT settlements
       fetch('/api/ledger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ entries: syncedHistory }),
-      }).catch(() => {});
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.entries) && data.entries.length > 0) {
+            setHistory(data.entries);
+            try {
+              localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(data.entries));
+            } catch {
+              // ignore storage quota errors
+            }
+          }
+        })
+        .catch(() => {});
 
       if (newlySettledCount > 0) {
         showToast(

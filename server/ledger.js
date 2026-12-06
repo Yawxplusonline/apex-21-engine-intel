@@ -107,13 +107,123 @@ const isExcludedLedgerEntry = (item) =>
   EXCLUDED_DFB_IDS.has(String(item?.id || '')) ||
   /dfb[\s_-]*pokal/i.test(`${item?.leagueLabel || ''} ${item?.league || ''} ${item?.id || ''}`);
 
-export async function readPersistentLedger() {
+const isSettledStatus = (st) => st === 'WON' || st === 'LOST' || st === 'VOID';
+
+function gradeMarketFromScore(pick, homeGoals, awayGoals) {
+  if (!Number.isFinite(homeGoals) || !Number.isFinite(awayGoals)) return null;
+  const p = String(pick || '').toUpperCase();
+  if (p === '1X') return homeGoals >= awayGoals ? 'WON' : 'LOST';
+  if (p === 'X2') return awayGoals >= homeGoals ? 'WON' : 'LOST';
+  if (p.includes('OVER 1.5')) return homeGoals + awayGoals >= 2 ? 'WON' : 'LOST';
+  if (p.includes('OVER 0.5')) return homeGoals + awayGoals >= 1 ? 'WON' : 'LOST';
+  if (p.includes('OVER 2.5')) return homeGoals + awayGoals >= 3 ? 'WON' : 'LOST';
+  return null;
+}
+
+let lastBackfillMs = 0;
+
+export async function backfillPendingEspnLedger(force = false) {
+  const nowMs = Date.now();
+  if (!force && nowMs - lastBackfillMs < 180000) return false;
+
+  const todayIso = new Date(nowMs).toISOString().slice(0, 10);
+  const pendingEspnByDate = new Map();
+  let changed = false;
+
+  for (const [id, entry] of memoryLedger.entries()) {
+    if (!entry || entry.status !== 'PENDING') continue;
+    const entryIso = String(entry.isoDate || '').slice(0, 10);
+    if (!entryIso || entryIso > todayIso) continue;
+
+    if (String(id).startsWith('espn-')) {
+      const espnId = String(id).replace(/^espn-/, '');
+      if (!pendingEspnByDate.has(entryIso)) pendingEspnByDate.set(entryIso, []);
+      pendingEspnByDate.get(entryIso).push({ id, espnId, entry });
+    } else if (entryIso < todayIso) {
+      // Non-ESPN static fixture >36h past date with no official FT feed: retire from PENDING cleanly
+      const ageMs = nowMs - Date.parse(`${entryIso}T23:59:59Z`);
+      if (Number.isFinite(ageMs) && ageMs > 36 * 3600000) {
+        memoryLedger.set(id, {
+          ...entry,
+          status: 'VOID',
+          score: 'No Official FT Feed',
+        });
+        changed = true;
+      }
+    }
+  }
+
+  if (pendingEspnByDate.size > 0) {
+    lastBackfillMs = nowMs;
+    const dates = Array.from(pendingEspnByDate.keys()).slice(0, 7);
+    await Promise.all(
+      dates.map(async (iso) => {
+        const ymd = iso.replace(/-/g, '');
+        const items = pendingEspnByDate.get(iso) || [];
+        const wantedIds = new Set(items.map((x) => x.espnId));
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 7000);
+          const res = await fetch(
+            `https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${ymd}`,
+            { signal: ctrl.signal }
+          );
+          clearTimeout(timer);
+          if (!res.ok) return;
+          const data = await res.json();
+          for (const ev of data.events || []) {
+            if (!wantedIds.has(String(ev.id))) continue;
+            const comp = ev.competitions?.[0];
+            if (!comp) continue;
+            const stType = comp.status?.type || {};
+            const isFinished = stType.state === 'post' || Boolean(stType.completed);
+            if (!isFinished) continue;
+            const homeComp = comp.competitors?.find((c) => c.homeAway === 'home');
+            const awayComp = comp.competitors?.find((c) => c.homeAway === 'away');
+            const hGoals = Number(homeComp?.score);
+            const aGoals = Number(awayComp?.score);
+            if (!Number.isFinite(hGoals) || !Number.isFinite(aGoals)) continue;
+
+            const matchItem = items.find((x) => x.espnId === String(ev.id));
+            if (!matchItem) continue;
+            const outcome = gradeMarketFromScore(matchItem.entry.pick, hGoals, aGoals);
+            if (!outcome) continue;
+
+            memoryLedger.set(matchItem.id, {
+              ...matchItem.entry,
+              status: outcome,
+              score: `${hGoals} - ${aGoals} (FT)`,
+            });
+            changed = true;
+          }
+        } catch {
+          // ignore transient network errors during backfill
+        }
+      })
+    );
+  } else {
+    lastBackfillMs = nowMs;
+  }
+
+  if (changed) {
+    const entries = Array.from(memoryLedger.values())
+      .filter((item) => !isExcludedLedgerEntry(item))
+      .sort((a, b) =>
+        `${b.isoDate || ''} ${b.time || ''}`.localeCompare(`${a.isoDate || ''} ${a.time || ''}`)
+      );
+    saveLocalFileLedger(entries);
+  }
+  return changed;
+}
+
+export async function readPersistentLedger(options = {}) {
   if (memoryLedger.size === 0) {
     const fileItems = loadLocalFileLedger();
     for (const item of fileItems) {
       if (item && item.id && !isExcludedLedgerEntry(item)) memoryLedger.set(item.id, item);
     }
   }
+  await backfillPendingEspnLedger(Boolean(options?.forceBackfill));
   const entries = Array.from(memoryLedger.values())
     .filter((item) => !isExcludedLedgerEntry(item))
     .sort((a, b) =>
@@ -135,14 +245,19 @@ export async function upsertPersistentLedger(incoming = [], options = {}) {
     for (const item of incoming) {
       if (!item || !item.id || isExcludedLedgerEntry(item)) continue;
       const prev = memoryLedger.get(item.id);
+      // Never allow a stale client PENDING entry to overwrite a verified server-settled WON/LOST/VOID entry
+      const keepPrevSettled = prev && isSettledStatus(prev.status) && !isSettledStatus(item.status);
       memoryLedger.set(item.id, {
         ...prev,
         ...item,
+        status: keepPrevSettled ? prev.status : item.status,
+        score: keepPrevSettled ? prev.score : item.score,
         openingOdd: prev?.openingOdd || item.openingOdd || item.odd,
         closingOdd: item.closingOdd || prev?.closingOdd || item.odd,
       });
     }
   }
+  await backfillPendingEspnLedger(false);
   const entries = Array.from(memoryLedger.values())
     .filter((item) => !isExcludedLedgerEntry(item))
     .sort((a, b) =>

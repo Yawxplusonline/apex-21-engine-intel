@@ -208,19 +208,27 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
     EXCLUDED_DFB_IDS.has(String(item?.id || '')) ||
     /dfb[\s_-]*pokal/i.test(`${item?.leagueLabel || ''} ${item?.league || ''} ${item?.id || ''}`);
 
-  // Merge cloud/server persistent ledger entries (excluding removed competitions)
-  if (Array.isArray(remoteEntries)) {
-    remoteEntries.forEach((item) => {
-      if (item && item.id && !isExcludedCompetition(item)) byId.set(item.id, { ...item });
-    });
-  }
+  const isSettled = (st) => st === 'WON' || st === 'LOST' || st === 'VOID';
+  const mergeEntry = (item) => {
+    if (!item || !item.id || isExcludedCompetition(item)) return;
+    const prev = byId.get(item.id);
+    if (prev && isSettled(prev.status) && !isSettled(item.status)) {
+      return; // Never let a stale PENDING overwrite a verified WON/LOST/VOID settlement
+    }
+    byId.set(item.id, { ...prev, ...item });
+  };
 
-  // Merge local persisted entries (excluding removed competitions)
+  // Merge local persisted entries first
   existing.forEach((item) => {
-    if (item && item.id && !String(item.id).startsWith('prev-') && !isExcludedCompetition(item)) {
-      byId.set(item.id, { ...item });
+    if (item && item.id && !String(item.id).startsWith('prev-')) {
+      mergeEntry(item);
     }
   });
+
+  // Merge cloud/server persistent ledger entries (authoritative for backfilled FT settlements)
+  if (Array.isArray(remoteEntries)) {
+    remoteEntries.forEach(mergeEntry);
+  }
 
   let newlySettledCount = 0;
   const updatedMatches = todayMatches.map((m) => {

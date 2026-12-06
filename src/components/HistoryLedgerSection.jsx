@@ -14,6 +14,7 @@ export function HistoryLedgerSection({
   const won = history.filter((h) => h.status === 'WON');
   const lost = history.filter((h) => h.status === 'LOST');
   const pending = history.filter((h) => h.status === 'PENDING');
+  const voided = history.filter((h) => h.status === 'VOID');
   const settled = [...won, ...lost];
   const totalSettled = settled.length;
   const winRate = totalSettled > 0 ? ((won.length / totalSettled) * 100).toFixed(1) : '0.0';
@@ -83,6 +84,7 @@ export function HistoryLedgerSection({
             <option value="PENDING">PENDING ({pending.length})</option>
             <option value="WON">WON Only ({won.length})</option>
             <option value="LOST">LOST Only ({lost.length})</option>
+            {voided.length > 0 && <option value="VOID">VOID / No Feed ({voided.length})</option>}
           </select>
           <button
             type="button"
@@ -206,6 +208,8 @@ export function HistoryLedgerSection({
                         ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         : h.status === 'LOST'
                         ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                        : h.status === 'VOID'
+                        ? 'border-slate-700 bg-slate-800/80 text-slate-400'
                         : 'border-amber-500/40 bg-amber-500/15 text-amber-300';
                     const clv = computeClvPct(h.odd, h.closingOdd);
 
