@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,
   ChevronUp,
+  Layers,
   Radio,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import {
   FEATURED_TARGET_TEAMS,
@@ -62,16 +64,6 @@ const NAV_LINKS = [
   { href: '#bet-now-2h-goal-section', label: '⏱️ Bet Now 2H Goal', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
   { href: '#sniper-section', label: 'Green-Light Sniper' },
-  { href: '#pillars-section', label: '21-Pillar Core' },
-  { href: '#targets-section', label: 'Targets' },
-  { href: '#engine5-section', label: 'Engine 5' },
-  { href: '#today-section', label: 'Today Live' },
-  { href: '#tomorrows-games-section', label: 'Tomorrow' },
-  { href: '#five-minute-interval-section', label: '5-Min Interval' },
-  { href: '#goal-stepdown-section', label: 'Goal Step-Down' },
-  { href: '#second-half-section', label: '2nd Half > 1st Half' },
-  { href: '#footballcom-global-losing-odds', label: 'Trap Radar' },
-  { href: '#ledger-section', label: 'Win/Loss Ledger' },
 ];
 
 export default function App() {
@@ -103,6 +95,48 @@ export default function App() {
 
   const [auditMatch, setAuditMatch] = useState(null);
   const [syncing, setSyncing] = useState(false);
+
+  // Dropdown Menu state for the 11 analytical/terminal/ledger sections
+  const [activeTerminal, setActiveTerminal] = useState('NONE'); // 'NONE' | 'ALL' | section key
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [hubMenuOpen, setHubMenuOpen] = useState(false);
+  const headerDropdownRef = useRef(null);
+  const hubDropdownRef = useRef(null);
+  const terminalsHubRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (headerDropdownRef.current && !headerDropdownRef.current.contains(e.target)) {
+        setHeaderMenuOpen(false);
+      }
+      if (hubDropdownRef.current && !hubDropdownRef.current.contains(e.target)) {
+        setHubMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setHeaderMenuOpen(false);
+        setHubMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  const handleSelectTerminal = useCallback((key) => {
+    setActiveTerminal(key);
+    setHeaderMenuOpen(false);
+    setHubMenuOpen(false);
+    if (key !== 'NONE') {
+      setTimeout(() => {
+        terminalsHubRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  }, []);
 
   const [evMode, setEvMode] = useState(() => {
     try {
@@ -538,6 +572,78 @@ export default function App() {
     showToast('All filters reset.');
   }
 
+  const terminalMenuItems = useMemo(
+    () => [
+      {
+        id: 'PILLARS',
+        label: '21-Pillar Syndicate Decision Core & Strict System-League Rules',
+        badge: '21 Pillars',
+      },
+      {
+        id: 'ENGINE5',
+        label: 'Engine 5 · Autonomous Smart Money vs. Public Hype & Steam Forensics',
+        badge: 'Engine 5',
+      },
+      {
+        id: 'TARGETS',
+        label: 'Verified Fixture 1X & X2 Targets',
+        badge: `${FEATURED_TARGET_TEAMS.length} Clubs`,
+      },
+      {
+        id: 'TODAY',
+        label: `Live & Upcoming Games Playing Today (${utcToday.displayDate})`,
+        badge: `${filteredTodayMatches.length} Live`,
+      },
+      {
+        id: 'STEAM_SCAN',
+        label: `Autonomous All-Slate Steam Forensics Scan (${dropPool.length} Fixtures Monitored)`,
+        badge: `${dropPool.length} Monitored`,
+      },
+      {
+        id: 'TOMORROW',
+        label: "Tomorrow's System-League Games (Auto-Promotes at 00:00 GMT)",
+        badge: `${filteredTomorrowMatches.length} Tmrw`,
+      },
+      {
+        id: 'INTERVAL_5M',
+        label: '5-Minute Draw & 5-Minute Under 0.5 Goals Terminal (With 10-Min Draw Value Edge)',
+        badge: '5m / 10m',
+      },
+      {
+        id: 'STEPDOWN',
+        label: 'Step-Down Goal Radar & Elite Streak Club Monitor',
+        badge: 'Step-Down',
+      },
+      {
+        id: 'SECOND_HALF',
+        label: '2nd-Half Highest Scoring Terminal & Autonomous Halftime 0–0 Pivot',
+        badge: '2H > 1H',
+      },
+      {
+        id: 'TRAP_RADAR',
+        label: 'Autonomous Bookmaker Losing-Odds Detector & Counter-Trap Terminal',
+        badge: 'Trap Radar',
+      },
+      {
+        id: 'LEDGER',
+        label: 'Automatic Results Logger & Closing-Line Snapshotting Active',
+        badge: `${history.length} Logged`,
+      },
+    ],
+    [
+      utcToday.displayDate,
+      filteredTodayMatches.length,
+      dropPool.length,
+      filteredTomorrowMatches.length,
+      history.length,
+    ]
+  );
+
+  const activeTerminalItem =
+    terminalMenuItems.find((item) => item.id === activeTerminal) || null;
+
+  const showSection = (id) => activeTerminal === 'ALL' || activeTerminal === id;
+
   const pillarColorMap = {
     emerald: 'border-slate-800/90 bg-slate-950/75 text-emerald-400',
     sky: 'border-slate-800/90 bg-slate-950/75 text-sky-400',
@@ -586,6 +692,106 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Sticky Header Dropdown Menu for All 11 Analytical, Feed & Ledger Sections */}
+            <div ref={headerDropdownRef} className="relative">
+              <button
+                type="button"
+                id="header-terminals-dropdown-btn"
+                onClick={() => setHeaderMenuOpen((v) => !v)}
+                aria-expanded={headerMenuOpen}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/50 bg-sky-500/15 px-3.5 py-2 text-xs font-extrabold text-sky-200 transition hover:bg-sky-500/25 cursor-pointer"
+              >
+                <Layers className="h-3.5 w-3.5 text-sky-300" />
+                <span>
+                  {activeTerminalItem
+                    ? `Menu: ${activeTerminalItem.badge}`
+                    : activeTerminal === 'ALL'
+                    ? 'Menu: All 11 Open'
+                    : 'Sections Menu (11)'}
+                </span>
+                {headerMenuOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+
+              {headerMenuOpen && (
+                <div
+                  id="header-terminals-dropdown-menu"
+                  className="absolute right-0 mt-2 w-[92vw] max-w-md rounded-2xl border border-slate-700/90 bg-slate-950/98 p-2 shadow-2xl shadow-slate-950 backdrop-blur-xl z-50 space-y-1 max-h-[75vh] overflow-y-auto scrollbar-thin"
+                >
+                  <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-800">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-sky-300">
+                      Terminals, Feeds &amp; Intel Menu (11 Sections)
+                    </span>
+                    {activeTerminal !== 'NONE' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTerminal('NONE')}
+                        className="text-[10px] font-bold text-rose-300 hover:text-rose-200 cursor-pointer"
+                      >
+                        Collapse All
+                      </button>
+                    )}
+                  </div>
+
+                  {terminalMenuItems.map((item, idx) => {
+                    const isSelected = activeTerminal === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectTerminal(item.id)}
+                        className={`w-full text-left flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold'
+                            : 'text-slate-200 hover:bg-slate-900 hover:text-white border border-transparent'
+                        }`}
+                      >
+                        <span className="leading-snug">
+                          <span className="num-tabular text-[10px] font-black text-slate-500 mr-1.5">
+                            {idx + 1}.
+                          </span>
+                          {item.label}
+                        </span>
+                        <span
+                          className={`num-tabular shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-black ${
+                            isSelected
+                              ? 'bg-emerald-400 text-slate-950'
+                              : 'bg-slate-800 text-sky-300'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  <div className="pt-1.5 mt-1 border-t border-slate-800 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTerminal('ALL')}
+                      className={`flex-1 rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                        activeTerminal === 'ALL'
+                          ? 'bg-sky-400 text-slate-950'
+                          : 'border border-sky-500/35 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20'
+                      }`}
+                    >
+                      Expand All 11 Sections
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTerminal('NONE')}
+                      className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      Bet Now Focus Only
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={() => handleSyncFromBookmakers(true)}
@@ -849,7 +1055,133 @@ export default function App() {
           onNotifyToast={showToast}
         />
 
-        {/* League Rules & 21-Pillar Overview */}
+        {/* Dropdown Hub Bar for All 11 Analytical, Feed, Terminal & Ledger Sections */}
+        <section
+          id="terminals-dropdown-hub"
+          ref={terminalsHubRef}
+          className="glass-panel rounded-2xl border border-sky-500/40 p-4 sm:p-5 space-y-4"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-sky-400/45 bg-sky-500/15 px-2.5 py-0.5 text-[10.5px] font-black uppercase tracking-wider text-sky-300">
+                  SECTIONS DROPDOWN MENU · 11 TERMINALS &amp; FEEDS
+                </span>
+                {activeTerminal !== 'NONE' && (
+                  <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-300">
+                    {activeTerminal === 'ALL'
+                      ? 'Showing All 11 Sections'
+                      : `Active: ${activeTerminalItem?.badge || activeTerminal}`}
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1.5 text-sm font-black text-white sm:text-base flex items-center gap-2">
+                <Layers className="h-4 w-4 text-sky-400 shrink-0" />
+                {activeTerminal === 'ALL'
+                  ? 'All 11 Analytical Terminals, Feeds & Ledger Expanded'
+                  : activeTerminalItem
+                  ? activeTerminalItem.label
+                  : 'Terminals, Feeds & Intel Dropdown Menu (Select Any Section to View)'}
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 self-start">
+              <div ref={hubDropdownRef} className="relative">
+                <button
+                  type="button"
+                  id="hub-terminals-dropdown-btn"
+                  onClick={() => setHubMenuOpen((v) => !v)}
+                  aria-expanded={hubMenuOpen}
+                  className="inline-flex items-center gap-2 rounded-xl bg-sky-400 px-3.5 py-2 text-xs font-black text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-300 cursor-pointer"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Choose Section (11)</span>
+                  {hubMenuOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+
+                {hubMenuOpen && (
+                  <div
+                    id="hub-terminals-dropdown-menu"
+                    className="absolute right-0 mt-2 w-[90vw] max-w-md rounded-2xl border border-slate-700 bg-slate-950/98 p-2 shadow-2xl shadow-slate-950 backdrop-blur-xl z-40 space-y-1 max-h-[70vh] overflow-y-auto scrollbar-thin"
+                  >
+                    {terminalMenuItems.map((item, idx) => {
+                      const isSelected = activeTerminal === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectTerminal(item.id)}
+                          className={`w-full text-left flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold'
+                              : 'text-slate-200 hover:bg-slate-900 hover:text-white border border-transparent'
+                          }`}
+                        >
+                          <span className="leading-snug">
+                            <span className="num-tabular text-[10px] font-black text-slate-500 mr-1.5">
+                              {idx + 1}.
+                            </span>
+                            {item.label}
+                          </span>
+                          <span
+                            className={`num-tabular shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-black ${
+                              isSelected
+                                ? 'bg-emerald-400 text-slate-950'
+                                : 'bg-slate-800 text-sky-300'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <div className="pt-1.5 mt-1 border-t border-slate-800 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTerminal('ALL')}
+                        className="flex-1 rounded-xl border border-sky-500/35 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-extrabold text-sky-300 hover:bg-sky-500/20 cursor-pointer"
+                      >
+                        Expand All 11 Sections
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTerminal('NONE')}
+                        className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                      >
+                        Collapse All
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {activeTerminal !== 'NONE' && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTerminal('NONE')}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-300 hover:border-rose-400/50 hover:text-rose-200 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Close
+                </button>
+              )}
+            </div>
+          </div>
+
+          {activeTerminal === 'NONE' && (
+            <p className="text-xs text-slate-400">
+              All 11 analytical sections (21-Pillar Core, Engine 5, Verified Targets, Today&apos;s Games, Steam Forensics Scan, Tomorrow&apos;s Games, 5-Min Interval, Step-Down Radar, 2H&gt;1H Terminal, Trap Radar, and Win/Loss Ledger) are neatly organized inside the{' '}
+              <strong className="text-sky-300">Sections Menu (11)</strong> dropdown above — click any section to open it instantly.
+            </p>
+          )}
+        </section>
+
+        {/* 1. League Rules & 21-Pillar Overview */}
+        {showSection('PILLARS') && (
         <section id="pillars-section" className="glass-panel rounded-2xl p-5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -907,8 +1239,10 @@ export default function App() {
             </div>
           )}
         </section>
+        )}
 
-        {/* Verified Fixture 1X & X2 Targets Board */}
+        {/* 3. Verified Fixture 1X & X2 Targets Board */}
+        {showSection('TARGETS') && (
         <section id="targets-section" className="glass-panel rounded-2xl p-5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -957,15 +1291,30 @@ export default function App() {
             ))}
           </div>
         </section>
+        )}
 
-        {/* Live Dropping Odds & Market Sentiment Flow (Engine 5) */}
+        {/* 2. Engine 5 · Autonomous Smart Money vs. Public Hype & Steam Forensics */}
+        {showSection('ENGINE5') && (
         <DroppingOddsPanel
           pool={dropPool}
           selectedId={selectedDropMatchId}
           onSelect={setSelectedDropMatchId}
+          mode="FULL"
         />
+        )}
 
-        {/* League Tabs + Autonomous Quality Tier Filter Bar */}
+        {/* 5. Autonomous All-Slate Steam Forensics Scan */}
+        {activeTerminal === 'STEAM_SCAN' && (
+        <DroppingOddsPanel
+          pool={dropPool}
+          selectedId={selectedDropMatchId}
+          onSelect={setSelectedDropMatchId}
+          mode="SCAN_ONLY"
+        />
+        )}
+
+        {/* League Tabs + Autonomous Quality Tier Filter Bar (shown when Today or Tomorrow is open) */}
+        {(showSection('TODAY') || showSection('TOMORROW')) && (
         <section className="space-y-3">
           <div className="scrollbar-thin flex gap-2 overflow-x-auto pb-1.5">
             {LEAGUES.map((l) => {
@@ -1027,8 +1376,10 @@ export default function App() {
             </span>
           </div>
         </section>
+        )}
 
-        {/* Main Upcoming Matches Feed (Only Games Verified For Today) */}
+        {/* 4. Main Upcoming Matches Feed (Only Games Verified For Today) */}
+        {showSection('TODAY') && (
         <section id="today-section" className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
@@ -1063,8 +1414,10 @@ export default function App() {
             )}
           </div>
         </section>
+        )}
 
-        {/* Autonomous Tomorrow's Games Section */}
+        {/* 6. Autonomous Tomorrow's Games Section */}
+        {showSection('TOMORROW') && (
         <section
           id="tomorrows-games-section"
           className="glass-panel rounded-2xl border border-sky-500/35 p-5 sm:p-6 space-y-4"
@@ -1120,35 +1473,45 @@ export default function App() {
             )}
           </div>
         </section>
+        )}
 
-        {/* 5-Minute Draw & Under 0.5 Goals Terminal */}
+        {/* 7. 5-Minute Draw & Under 0.5 Goals Terminal */}
+        {showSection('INTERVAL_5M') && (
         <FiveMinuteIntervalSection
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           onInspect={setAuditMatch}
         />
+        )}
 
-        {/* Goal-Safety Step-Down Terminal (O2.5 -> O1.5 & O1.5 -> O0.5) */}
+        {/* 8. Goal-Safety Step-Down Terminal (O2.5 -> O1.5 & O1.5 -> O0.5) */}
+        {showSection('STEPDOWN') && (
         <GoalStepDownSection
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           onInspect={setAuditMatch}
         />
+        )}
 
-        {/* 2nd-Half Highest Scoring Terminal (2H > 1H & Live 0-0 HT Pivot) */}
+        {/* 9. 2nd-Half Highest Scoring Terminal (2H > 1H & Live 0-0 HT Pivot) */}
+        {showSection('SECOND_HALF') && (
         <SecondHalfTerminalSection
           todayMatches={todayMatches}
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           onInspect={setAuditMatch}
         />
+        )}
 
-        {/* Global All-Leagues Losing-Odds Radar & Counter-Tip Terminal */}
+        {/* 10. Global All-Leagues Losing-Odds Radar & Counter-Tip Terminal */}
+        {showSection('TRAP_RADAR') && (
         <GlobalLosingOddsSection todayMatches={todayMatches} nowMs={nowMs} />
+        )}
 
-        {/* Win / Loss History & Settlement Ledger */}
+        {/* 11. Win / Loss History & Settlement Ledger */}
+        {showSection('LEDGER') && (
         <div id="ledger-section">
           <HistoryLedgerSection
             history={history}
@@ -1158,6 +1521,7 @@ export default function App() {
             onResetLedger={handleResetLedger}
           />
         </div>
+        )}
       </main>
 
       {/* Modals */}

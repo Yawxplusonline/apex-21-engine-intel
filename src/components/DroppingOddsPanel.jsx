@@ -19,6 +19,7 @@ export function DroppingOddsPanel({
   pool,
   selectedId,
   onSelect,
+  mode = 'FULL', // 'FULL' | 'ENGINE5_ONLY' | 'SCAN_ONLY'
 }) {
   const cur = pool.find((m) => m.id === selectedId) || pool[0] || null;
 
@@ -60,9 +61,88 @@ export function DroppingOddsPanel({
       crashedBottom,
       rlmTraps,
       publicNoise,
-      topMovers: movers.slice(0, 6),
+      topMovers: mode === 'SCAN_ONLY' ? movers : movers.slice(0, 6),
     };
-  }, [pool]);
+  }, [pool, mode]);
+
+  if (mode === 'SCAN_ONLY') {
+    return (
+      <section
+        id="steam-scan-section"
+        className="glass-panel rounded-2xl border border-sky-500/35 p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3.5">
+          <div>
+            <p className="text-sm font-black text-sky-300 flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              Autonomous All-Slate Steam Forensics Scan ({pool.length} Fixtures Monitored)
+            </p>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Live 30s scan classifying every active fixture across Smart Money plunges, Crashed Bottom traps, RLM drift, and stable/noise flows.
+            </p>
+          </div>
+          <div className="num-tabular flex flex-wrap gap-1.5 text-[10px] font-bold">
+            <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+              Smart Money: {autoSlateScan.smartMoney}
+            </span>
+            <span className="rounded-md border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-rose-300">
+              Crashed Bottom: {autoSlateScan.crashedBottom}
+            </span>
+            <span className="rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-amber-300">
+              RLM Traps: {autoSlateScan.rlmTraps}
+            </span>
+            <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-300">
+              Stable / Noise: {autoSlateScan.publicNoise}
+            </span>
+          </div>
+        </div>
+
+        {autoSlateScan.topMovers.length === 0 ? (
+          <p className="text-xs text-slate-400">
+            All {pool.length} monitored fixtures currently show stable bookmaker pricing with zero crashed-bottom or RLM anomalies.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {autoSlateScan.topMovers.map((m) => {
+              const mf = m.steamForensics;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onSelect(m.id)}
+                  className={`text-left rounded-xl border p-3 transition cursor-pointer ${
+                    cur?.id === m.id
+                      ? 'border-sky-400/60 bg-sky-500/10'
+                      : 'border-slate-800 bg-slate-900/75 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 text-[10px]">
+                    <span className="font-bold text-slate-400 truncate">{m.leagueLabel}</span>
+                    <span
+                      className={`num-tabular font-black ${
+                        mf?.isCrashedBottom || m.steamPct < -1.5
+                          ? 'text-rose-300'
+                          : m.steamPct >= 2.5
+                          ? 'text-emerald-300'
+                          : 'text-sky-300'
+                      }`}
+                    >
+                      {m.steamPct >= 0 ? '−' : '+'}
+                      {Math.abs(m.steamPct)}%
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs font-extrabold text-white truncate">{m.match}</p>
+                  <p className="num-tabular mt-0.5 text-[10.5px] text-slate-400 truncate">
+                    {m.pick}: {Number(m.openPickOdd).toFixed(2)} → {Number(m.pickOdd).toFixed(2)} · {mf?.badge || 'Normal'}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section id="engine5-section" className="glass-panel rounded-2xl p-5 space-y-4">
