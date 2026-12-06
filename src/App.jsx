@@ -8,6 +8,7 @@ import {
   RotateCcw,
   ShieldCheck,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   FEATURED_TARGET_TEAMS,
@@ -32,6 +33,7 @@ import {
   syncHistoryLedger,
 } from './engine/storage.js';
 import { MatchCard } from './components/MatchCard.jsx';
+import { CashoutSection } from './components/CashoutSection.jsx';
 import { BetNowSection } from './components/BetNowSection.jsx';
 import { BetNowCleanValueSection } from './components/BetNowCleanValueSection.jsx';
 import { BetNowOddsBandSection } from './components/BetNowOddsBandSection.jsx';
@@ -57,14 +59,9 @@ import { HistoryLedgerSection } from './components/HistoryLedgerSection.jsx';
 import { AuditModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
-  { href: '#bet-now-section', label: '🟢 Bet Now', highlight: true },
+  { href: '#cashout-section', label: '🏆 CASHOUT', highlight: true },
+  { href: '#bet-now-dropdown-hub', label: '🟢 Bet Now (10)', highlight: true },
   { href: '#bet-now-clean-value-section', label: '✨ Bet Now Clean Value', highlight: true },
-  { href: '#bet-now-sweet-spot-section', label: '🎯 Sweet Spot (1.16–1.25)', highlight: true },
-  { href: '#bet-now-short-section', label: '🛡️ Short (<1.16)', highlightCyan: true },
-  { href: '#bet-now-mid-value-section', label: '💎 Mid Value (1.26–1.40)', highlightCyan: true },
-  { href: '#bet-now-high-value-section', label: '🔥 High Value (>1.40)', highlightAmber: true },
-  { href: '#bet-now-over15-section', label: '⚽ Bet Now Over 1.5', highlightCyan: true },
-  { href: '#bet-now-2h-goal-section', label: '⏱️ Bet Now 2H Goal', highlightViolet: true },
   { href: '#legs-slips-section', label: '🎟️ Legs Slips (2/3/4/10/15)', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
 ];
@@ -99,7 +96,15 @@ export default function App() {
   const [auditMatch, setAuditMatch] = useState(null);
   const [syncing, setSyncing] = useState(false);
 
-  // Dropdown Menu state for the 11 analytical/terminal/ledger sections
+  // Dropdown Menu state for the 10 Bet Now execution decks
+  const [activeBetNow, setActiveBetNow] = useState('NONE'); // 'NONE' | 'ALL' | deck key
+  const [headerBetNowOpen, setHeaderBetNowOpen] = useState(false);
+  const [betNowHubOpen, setBetNowHubOpen] = useState(false);
+  const headerBetNowRef = useRef(null);
+  const betNowHubDropdownRef = useRef(null);
+  const betNowHubRef = useRef(null);
+
+  // Dropdown Menu state for the 12 analytical/terminal/ledger sections
   const [activeTerminal, setActiveTerminal] = useState('NONE'); // 'NONE' | 'ALL' | section key
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [hubMenuOpen, setHubMenuOpen] = useState(false);
@@ -109,6 +114,12 @@ export default function App() {
 
   useEffect(() => {
     const handleClickOutside = (e) => {
+      if (headerBetNowRef.current && !headerBetNowRef.current.contains(e.target)) {
+        setHeaderBetNowOpen(false);
+      }
+      if (betNowHubDropdownRef.current && !betNowHubDropdownRef.current.contains(e.target)) {
+        setBetNowHubOpen(false);
+      }
       if (headerDropdownRef.current && !headerDropdownRef.current.contains(e.target)) {
         setHeaderMenuOpen(false);
       }
@@ -118,6 +129,8 @@ export default function App() {
     };
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
+        setHeaderBetNowOpen(false);
+        setBetNowHubOpen(false);
         setHeaderMenuOpen(false);
         setHubMenuOpen(false);
       }
@@ -128,6 +141,17 @@ export default function App() {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
+  }, []);
+
+  const handleSelectBetNow = useCallback((key) => {
+    setActiveBetNow(key);
+    setHeaderBetNowOpen(false);
+    setBetNowHubOpen(false);
+    if (key !== 'NONE') {
+      setTimeout(() => {
+        betNowHubRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
   }, []);
 
   const handleSelectTerminal = useCallback((key) => {
@@ -697,6 +721,67 @@ export default function App() {
     ]
   );
 
+  const betNowMenuItems = useMemo(
+    () => [
+      {
+        id: 'BET_NOW_GREEN',
+        label: 'Bet Now — Football.com Green-Light Execution Deck',
+        badge: `${allSniperTips.filter((t) => t.isGreenLight && t.isToday).length} Ready`,
+      },
+      {
+        id: 'EXTRA_WINNERS',
+        label: 'Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV)',
+        badge: `${(evBandDecks.extraWinnersTiered?.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+      {
+        id: 'TIERED_ONLY',
+        label: 'Tiered-Only Band (+2.0% to +4.99% EV)',
+        badge: `${(evBandDecks.tieredOnlyBand?.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+      {
+        id: 'THIN_EV',
+        label: 'Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered)',
+        badge: `${(evBandDecks.thinPositiveEv?.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+      {
+        id: 'SWEET_SPOT',
+        label: 'Bet Now — Sweet Spot (1.16 – 1.25) — Football.com Execution Deck',
+        badge: `${(oddsBandDecks.sweetSpot?.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+      {
+        id: 'SHORT',
+        label: 'Bet Now — Short (< 1.16 (1.02 – 1.15)) — Football.com Execution Deck',
+        badge: `${(oddsBandDecks.short?.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+      {
+        id: 'MID_VALUE',
+        label: 'Bet Now — Mid Value (1.26 – 1.40) — Football.com Execution Deck',
+        badge: `${(oddsBandDecks.midValue?.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+      {
+        id: 'HIGH_VALUE',
+        label: 'Bet Now — High Value (> 1.40) — Football.com Execution Deck',
+        badge: `${(oddsBandDecks.highValue?.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+      {
+        id: 'OVER_15',
+        label: 'Bet Now Over 1.5 — Profitable Odds Execution Deck',
+        badge: `${(over15Deck.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+      {
+        id: 'SECOND_HALF_GOAL',
+        label: 'Bet Now 2H Goal — Profitable 2nd-Half Goal Execution Deck',
+        badge: `${(secondHalfGoalDeck.qualified || []).filter((x) => x.isToday).length} Ready`,
+      },
+    ],
+    [allSniperTips, evBandDecks, oddsBandDecks, over15Deck, secondHalfGoalDeck]
+  );
+
+  const activeBetNowItem =
+    betNowMenuItems.find((item) => item.id === activeBetNow) || null;
+
+  const showBetNow = (id) => activeBetNow === 'ALL' || activeBetNow === id;
+
   const activeTerminalItem =
     terminalMenuItems.find((item) => item.id === activeTerminal) || null;
 
@@ -757,7 +842,107 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Sticky Header Dropdown Menu for All 11 Analytical, Feed & Ledger Sections */}
+            {/* Sticky Header Dropdown Menu: Bet Now (10 Execution Decks) */}
+            <div ref={headerBetNowRef} className="relative">
+              <button
+                type="button"
+                id="header-bet-now-dropdown-btn"
+                onClick={() => setHeaderBetNowOpen((v) => !v)}
+                aria-expanded={headerBetNowOpen}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/60 bg-emerald-500/20 px-3.5 py-2 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/30 cursor-pointer"
+              >
+                <Zap className="h-3.5 w-3.5 text-emerald-300" />
+                <span>
+                  {activeBetNowItem
+                    ? `Bet Now: ${activeBetNowItem.badge}`
+                    : activeBetNow === 'ALL'
+                    ? 'Bet Now: All 10 Open'
+                    : 'Bet Now (10)'}
+                </span>
+                {headerBetNowOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+
+              {headerBetNowOpen && (
+                <div
+                  id="header-bet-now-dropdown-menu"
+                  className="absolute right-0 mt-2 w-[92vw] max-w-md rounded-2xl border border-emerald-500/50 bg-slate-950/98 p-2 shadow-2xl shadow-slate-950 backdrop-blur-xl z-50 space-y-1 max-h-[75vh] overflow-y-auto scrollbar-thin"
+                >
+                  <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-800">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                      Bet Now Execution Decks (10 Sections)
+                    </span>
+                    {activeBetNow !== 'NONE' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectBetNow('NONE')}
+                        className="text-[10px] font-bold text-rose-300 hover:text-rose-200 cursor-pointer"
+                      >
+                        Collapse All
+                      </button>
+                    )}
+                  </div>
+
+                  {betNowMenuItems.map((item, idx) => {
+                    const isSelected = activeBetNow === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectBetNow(item.id)}
+                        className={`w-full text-left flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold'
+                            : 'text-slate-200 hover:bg-slate-900 hover:text-white border border-transparent'
+                        }`}
+                      >
+                        <span className="leading-snug">
+                          <span className="num-tabular text-[10px] font-black text-slate-500 mr-1.5">
+                            {idx + 1}.
+                          </span>
+                          {item.label}
+                        </span>
+                        <span
+                          className={`num-tabular shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-black ${
+                            isSelected
+                              ? 'bg-emerald-400 text-slate-950'
+                              : 'bg-slate-800 text-emerald-300'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  <div className="pt-1.5 mt-1 border-t border-slate-800 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectBetNow('ALL')}
+                      className={`flex-1 rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                        activeBetNow === 'ALL'
+                          ? 'bg-emerald-400 text-slate-950'
+                          : 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                      }`}
+                    >
+                      Expand All 10 Bet Now Decks
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectBetNow('NONE')}
+                      className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      CASHOUT Focus Only
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Sticky Header Dropdown Menu for All 12 Analytical, Feed & Ledger Sections */}
             <div ref={headerDropdownRef} className="relative">
               <button
                 type="button"
@@ -998,60 +1183,297 @@ export default function App() {
           </div>
         </section>
 
-        {/* Bet Now — Dedicated Green-Light Execution Deck */}
-        <BetNowSection
-          tips={allSniperTips}
-          probationList={oddsBandDecks.probationList}
-          evMode={evMode}
-          onEvModeChange={handleEvModeChange}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
-
-        {/* Separate EV-Band Section 1: Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV) */}
-        <EvBandExecutionSection
-          sectionId="extra-winners-tiered-ev-section"
-          badgeTitle="EXTRA WINNERS · TIERED EV"
-          title="Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV)"
-          evRangeLabel="+2.0% to +4.99% EV"
-          trackRecordLabel="11W–0L · 100.0% (+23.18% ROI)"
-          subtitle="All verified system games across 1X, Denmark Over 1.5, Verified X2, Profitable Over 1.5, and 2H Goal falling strictly inside +2.0% to +4.99% EV (0 Team Fails, zero traps, silent 8-Gate Deep Lost-Game Shield). Any hidden Watchlist game hitting target odds auto-appears here in GREEN."
-          theme="emerald"
-          deck={evBandDecks.extraWinnersTiered}
+        {/* CASHOUT — Unified Master Section: Every Target-Hit Game Across All 11 Bet Now Decks */}
+        <CashoutSection
+          sniperTips={allSniperTips}
+          evBandDecks={evBandDecks}
+          oddsBandDecks={oddsBandDecks}
+          over15Deck={over15Deck}
+          secondHalfGoalDeck={secondHalfGoalDeck}
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          probationMap={probationMap}
           nowMs={nowMs}
           onInspect={setAuditMatch}
-          onNotifyToast={showToast}
         />
 
-        {/* Separate EV-Band Section 2: Tiered-Only Band (+2.0% to +4.99% EV) */}
-        <EvBandExecutionSection
-          sectionId="tiered-only-band-section"
-          badgeTitle="TIERED-ONLY BAND"
-          title="Tiered-Only Band (+2.0% to +4.99% EV)"
-          evRangeLabel="+2.0% to +4.99% EV"
-          trackRecordLabel="11W–0L · 100.0% CORE BAND"
-          subtitle="Dedicated Core Double-Chance (1X / Verified X2) & Denmark 1st Div Over 1.5 band strictly inside +2.0% to +4.99% EV — the exact zero-loss zone filtered out by Strict +5% EV. Any hidden Watchlist game hitting +2.00% EV auto-appears here in GREEN."
-          theme="cyan"
-          deck={evBandDecks.tieredOnlyBand}
-          nowMs={nowMs}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
+        {/* Bet Now Dropdown Menu Hub (10 Bet Now Execution Decks) */}
+        <section
+          id="bet-now-dropdown-hub"
+          ref={betNowHubRef}
+          className="glass-panel rounded-2xl border border-emerald-500/45 p-4 sm:p-5 space-y-4"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                  BET NOW MENU · 10 EXECUTION DECKS
+                </span>
+                {activeBetNow !== 'NONE' && (
+                  <span className="rounded-full border border-sky-400/45 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-bold text-sky-300">
+                    Viewing: {activeBetNow === 'ALL' ? 'All 10 Bet Now Decks' : activeBetNowItem?.label}
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-1.5 text-base font-black text-white sm:text-lg flex items-center gap-2">
+                <Zap className="h-4 w-4 text-emerald-400 shrink-0" />
+                Bet Now — Individual Execution Decks Dropdown
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                All target-hit winners are already unified in <strong className="text-emerald-300">CASHOUT</strong> above. Open any of the 10 Bet Now, EV-Band, Odds-Band, Over 1.5, or 2H Goal decks on demand below.
+              </p>
+            </div>
 
-        {/* Separate EV-Band Section 3: Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered) */}
-        <EvBandExecutionSection
-          sectionId="thin-positive-ev-section"
-          badgeTitle="THIN POSITIVE EV · SWEET SPOT 1X"
-          title="Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered)"
-          evRangeLabel="0.0% to +1.99% EV"
-          trackRecordLabel="4W–0L · 100.0% SWEET SPOT 1X"
-          subtitle="High-hit-rate Sweet Spot 1X (1.16–1.25) & verified ultra-safe Double Chance games inside 0.0% to +1.99% EV (≥78% Dixon-Coles prob, 0 Team Fails, silent 8-Gate Deep Lost-Game Shield). Any hidden Watchlist 1X game hitting ≥0.00% EV auto-appears here in GREEN."
-          theme="lime"
-          deck={evBandDecks.thinPositiveEv}
-          nowMs={nowMs}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+              <div ref={betNowHubDropdownRef} className="relative">
+                <button
+                  type="button"
+                  id="hub-bet-now-dropdown-btn"
+                  onClick={() => setBetNowHubOpen((v) => !v)}
+                  aria-expanded={betNowHubOpen}
+                  className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/60 bg-emerald-500/15 px-4 py-2 text-xs font-extrabold text-emerald-200 transition hover:bg-emerald-500/25 cursor-pointer"
+                >
+                  <Zap className="h-4 w-4 text-emerald-300" />
+                  <span>
+                    {activeBetNowItem
+                      ? activeBetNowItem.label.slice(0, 34) + (activeBetNowItem.label.length > 34 ? '…' : '')
+                      : activeBetNow === 'ALL'
+                      ? 'All 10 Bet Now Decks Open'
+                      : 'Bet Now (10 Decks)'}
+                  </span>
+                  {betNowHubOpen ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                </button>
+
+                {betNowHubOpen && (
+                  <div
+                    id="hub-bet-now-dropdown-menu"
+                    className="absolute right-0 mt-2 w-[90vw] max-w-md rounded-2xl border border-emerald-500/50 bg-slate-950/98 p-2 shadow-2xl shadow-slate-950 backdrop-blur-xl z-40 space-y-1 max-h-[70vh] overflow-y-auto scrollbar-thin"
+                  >
+                    {betNowMenuItems.map((item, idx) => {
+                      const isSelected = activeBetNow === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectBetNow(item.id)}
+                          className={`w-full text-left flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold'
+                              : 'text-slate-200 hover:bg-slate-900 hover:text-white border border-transparent'
+                          }`}
+                        >
+                          <span className="leading-snug">
+                            <span className="num-tabular text-[10px] font-black text-slate-500 mr-1.5">
+                              {idx + 1}.
+                            </span>
+                            {item.label}
+                          </span>
+                          <span
+                            className={`num-tabular shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-black ${
+                              isSelected
+                                ? 'bg-emerald-400 text-slate-950'
+                                : 'bg-slate-800 text-emerald-300'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <div className="pt-1.5 mt-1 border-t border-slate-800 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectBetNow('ALL')}
+                        className="flex-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-extrabold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                      >
+                        Show All 10
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectBetNow('NONE')}
+                        className="rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                      >
+                        Hide All
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {activeBetNow !== 'NONE' && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectBetNow('NONE')}
+                  className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                >
+                  Hide Deck
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 1. Bet Now — Football.com Green-Light Execution Deck (Inside Bet Now Dropdown) */}
+        {showBetNow('BET_NOW_GREEN') && (
+          <BetNowSection
+            tips={allSniperTips}
+            evMode={evMode}
+            onEvModeChange={handleEvModeChange}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 2. Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV) (Inside Bet Now Dropdown) */}
+        {showBetNow('EXTRA_WINNERS') && (
+          <EvBandExecutionSection
+            sectionId="extra-winners-tiered-ev-section"
+            badgeTitle="EXTRA WINNERS · TIERED EV"
+            title="Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV)"
+            evRangeLabel="+2.0% to +4.99% EV"
+            trackRecordLabel="11W–0L · 100.0% (+23.18% ROI)"
+            subtitle="All verified system games across 1X, Denmark Over 1.5, Verified X2, Profitable Over 1.5, and 2H Goal falling strictly inside +2.0% to +4.99% EV (0 Team Fails, zero traps, silent 8-Gate Deep Lost-Game Shield). Any hidden Watchlist game hitting target odds auto-appears here in GREEN."
+            theme="emerald"
+            deck={evBandDecks.extraWinnersTiered}
+            nowMs={nowMs}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 3. Tiered-Only Band (+2.0% to +4.99% EV) (Inside Bet Now Dropdown) */}
+        {showBetNow('TIERED_ONLY') && (
+          <EvBandExecutionSection
+            sectionId="tiered-only-band-section"
+            badgeTitle="TIERED-ONLY BAND"
+            title="Tiered-Only Band (+2.0% to +4.99% EV)"
+            evRangeLabel="+2.0% to +4.99% EV"
+            trackRecordLabel="11W–0L · 100.0% CORE BAND"
+            subtitle="Dedicated Core Double-Chance (1X / Verified X2) & Denmark 1st Div Over 1.5 band strictly inside +2.0% to +4.99% EV — the exact zero-loss zone filtered out by Strict +5% EV. Any hidden Watchlist game hitting +2.00% EV auto-appears here in GREEN."
+            theme="cyan"
+            deck={evBandDecks.tieredOnlyBand}
+            nowMs={nowMs}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 4. Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered) (Inside Bet Now Dropdown) */}
+        {showBetNow('THIN_EV') && (
+          <EvBandExecutionSection
+            sectionId="thin-positive-ev-section"
+            badgeTitle="THIN POSITIVE EV · SWEET SPOT 1X"
+            title="Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered)"
+            evRangeLabel="0.0% to +1.99% EV"
+            trackRecordLabel="4W–0L · 100.0% SWEET SPOT 1X"
+            subtitle="High-hit-rate Sweet Spot 1X (1.16–1.25) & verified ultra-safe Double Chance games inside 0.0% to +1.99% EV (≥78% Dixon-Coles prob, 0 Team Fails, silent 8-Gate Deep Lost-Game Shield). Any hidden Watchlist 1X game hitting ≥0.00% EV auto-appears here in GREEN."
+            theme="lime"
+            deck={evBandDecks.thinPositiveEv}
+            nowMs={nowMs}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 5. Bet Now — Sweet Spot (1.16 – 1.25) (Inside Bet Now Dropdown) */}
+        {showBetNow('SWEET_SPOT') && (
+          <BetNowOddsBandSection
+            sectionId="bet-now-sweet-spot-section"
+            bandTitle="Bet Now — Sweet Spot"
+            oddsRangeLabel="1.16 – 1.25"
+            trackRecordLabel="17W–0L · 100% (#1 FOCUS BAND)"
+            subtitle="Primary profit focus band (1.16–1.25): prioritizes 1X (Home or Draw, 27W–0L) & Denmark 1st Div Over 1.5 Goals with 0 Team Fails, zero RLM/Cup/Trap flags, and Lost-Team Probation protection."
+            theme="emerald"
+            deck={oddsBandDecks.sweetSpot}
+            nowMs={nowMs}
+            evMode={evMode}
+            onEvModeChange={handleEvModeChange}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 6. Bet Now — Short (< 1.16) (Inside Bet Now Dropdown) */}
+        {showBetNow('SHORT') && (
+          <BetNowOddsBandSection
+            sectionId="bet-now-short-section"
+            bandTitle="Bet Now — Short"
+            oddsRangeLabel="< 1.16 (1.02 – 1.15)"
+            trackRecordLabel="11W–0L · 100% (SAFE BANKERS)"
+            subtitle="Ultra-high-hit-rate Short odds (<1.16): strictly requires ≥86% Dixon-Coles win probability, 0 Team Fails, clean bookmaker margin (≤108.5%), and zero Cup/RLM/Trap flags."
+            theme="sky"
+            deck={oddsBandDecks.short}
+            nowMs={nowMs}
+            evMode={evMode}
+            onEvModeChange={handleEvModeChange}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 7. Bet Now — Mid Value (1.26 – 1.40) (Inside Bet Now Dropdown) */}
+        {showBetNow('MID_VALUE') && (
+          <BetNowOddsBandSection
+            sectionId="bet-now-mid-value-section"
+            bandTitle="Bet Now — Mid Value"
+            oddsRangeLabel="1.26 – 1.40"
+            trackRecordLabel="5W–0L · 100% (+155u)"
+            subtitle="Profitable Mid-Value band (1.26–1.40): requires ≥72% model probability, strictly positive +EV (≥+1.5% Tiered / ≥+5% Strict), 0 Team Fails, and zero traps."
+            theme="teal"
+            deck={oddsBandDecks.midValue}
+            nowMs={nowMs}
+            evMode={evMode}
+            onEvModeChange={handleEvModeChange}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 8. Bet Now — High Value (> 1.40) (Inside Bet Now Dropdown) */}
+        {showBetNow('HIGH_VALUE') && (
+          <BetNowOddsBandSection
+            sectionId="bet-now-high-value-section"
+            bandTitle="Bet Now — High Value"
+            oddsRangeLabel="> 1.40"
+            trackRecordLabel="HIGH-BAR VALUE · STRICT ≥ +5% EV"
+            subtitle="Strict High-Value band (>1.40): enforces ≥+5.0% EV, zero RLM drift (≥−1.0%), 0 Team Fails, and the 8-gate Deep In-Depth Lost-Game Analysis Lock (protects All Positive EV ≥0.0% & Strict +5% EV against away upsets)."
+            theme="amber"
+            deck={oddsBandDecks.highValue}
+            nowMs={nowMs}
+            evMode={evMode}
+            onEvModeChange={handleEvModeChange}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 9. Bet Now Over 1.5 — Profitable Odds Execution Deck (Inside Bet Now Dropdown) */}
+        {showBetNow('OVER_15') && (
+          <BetNowOver15Section
+            deck={over15Deck}
+            nowMs={nowMs}
+            evMode={evMode}
+            onEvModeChange={handleEvModeChange}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
+
+        {/* 10. Bet Now 2H Goal — Profitable 2nd-Half Goal Execution Deck (Inside Bet Now Dropdown) */}
+        {showBetNow('SECOND_HALF_GOAL') && (
+          <BetNowSecondHalfGoalSection
+            deck={secondHalfGoalDeck}
+            nowMs={nowMs}
+            evMode={evMode}
+            onEvModeChange={handleEvModeChange}
+            onInspect={setAuditMatch}
+            onNotifyToast={showToast}
+          />
+        )}
 
         {/* Bet Now Clean Value — Dedicated All Clean Value Tips Execution Deck */}
         <BetNowCleanValueSection
@@ -1059,95 +1481,6 @@ export default function App() {
           tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           probationMap={probationMap}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
-
-        {/* Separate Odds-Band Deck 1: Bet Now — Sweet Spot (1.16 – 1.25) */}
-        <BetNowOddsBandSection
-          sectionId="bet-now-sweet-spot-section"
-          bandTitle="Bet Now — Sweet Spot"
-          oddsRangeLabel="1.16 – 1.25"
-          trackRecordLabel="17W–0L · 100% (#1 FOCUS BAND)"
-          subtitle="Primary profit focus band (1.16–1.25): prioritizes 1X (Home or Draw, 27W–0L) & Denmark 1st Div Over 1.5 Goals with 0 Team Fails, zero RLM/Cup/Trap flags, and Lost-Team Probation protection."
-          theme="emerald"
-          deck={oddsBandDecks.sweetSpot}
-          probationList={oddsBandDecks.probationList}
-          nowMs={nowMs}
-          evMode={evMode}
-          onEvModeChange={handleEvModeChange}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
-
-        {/* Separate Odds-Band Deck 2: Bet Now — Short (< 1.16) */}
-        <BetNowOddsBandSection
-          sectionId="bet-now-short-section"
-          bandTitle="Bet Now — Short"
-          oddsRangeLabel="< 1.16 (1.02 – 1.15)"
-          trackRecordLabel="11W–0L · 100% (SAFE BANKERS)"
-          subtitle="Ultra-high-hit-rate Short odds (<1.16): strictly requires ≥86% Dixon-Coles win probability, 0 Team Fails, clean bookmaker margin (≤108.5%), and zero Cup/RLM/Trap flags."
-          theme="sky"
-          deck={oddsBandDecks.short}
-          probationList={oddsBandDecks.probationList}
-          nowMs={nowMs}
-          evMode={evMode}
-          onEvModeChange={handleEvModeChange}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
-
-        {/* Separate Odds-Band Deck 3: Bet Now — Mid Value (1.26 – 1.40) */}
-        <BetNowOddsBandSection
-          sectionId="bet-now-mid-value-section"
-          bandTitle="Bet Now — Mid Value"
-          oddsRangeLabel="1.26 – 1.40"
-          trackRecordLabel="5W–0L · 100% (+155u)"
-          subtitle="Profitable Mid-Value band (1.26–1.40): requires ≥72% model probability, strictly positive +EV (≥+1.5% Tiered / ≥+5% Strict), 0 Team Fails, and zero traps."
-          theme="teal"
-          deck={oddsBandDecks.midValue}
-          probationList={oddsBandDecks.probationList}
-          nowMs={nowMs}
-          evMode={evMode}
-          onEvModeChange={handleEvModeChange}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
-
-        {/* Separate Odds-Band Deck 4: Bet Now — High Value (> 1.40) */}
-        <BetNowOddsBandSection
-          sectionId="bet-now-high-value-section"
-          bandTitle="Bet Now — High Value"
-          oddsRangeLabel="> 1.40"
-          trackRecordLabel="HIGH-BAR VALUE · STRICT ≥ +5% EV"
-          subtitle="Strict High-Value band (>1.40): enforces ≥+5.0% EV, zero RLM drift (≥−1.0%), 0 Team Fails, and the 8-gate Deep In-Depth Lost-Game Analysis Lock (protects All Positive EV ≥0.0% & Strict +5% EV against away upsets)."
-          theme="amber"
-          deck={oddsBandDecks.highValue}
-          probationList={oddsBandDecks.probationList}
-          showProbationBanner={true}
-          nowMs={nowMs}
-          evMode={evMode}
-          onEvModeChange={handleEvModeChange}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
-
-        {/* Bet Now Over 1.5 — Separate Dedicated Profitable Over 1.5 Goals Deck */}
-        <BetNowOver15Section
-          deck={over15Deck}
-          nowMs={nowMs}
-          evMode={evMode}
-          onEvModeChange={handleEvModeChange}
-          onInspect={setAuditMatch}
-          onNotifyToast={showToast}
-        />
-
-        {/* Bet Now 2H Goal — Separate Dedicated Profitable 2nd-Half Goal Deck */}
-        <BetNowSecondHalfGoalSection
-          deck={secondHalfGoalDeck}
-          nowMs={nowMs}
-          evMode={evMode}
-          onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
         />
