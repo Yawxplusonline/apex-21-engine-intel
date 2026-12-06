@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Trash2 } from 'lucide-react';
-import { getMatchPhase } from '../engine/analyzer.js';
+import { ShieldAlert, Trash2 } from 'lucide-react';
+import { evaluateProbationRequalification, getMatchPhase } from '../engine/analyzer.js';
 import { computeExpectedValue, computeQuarterKellyStake } from '../engine/quant.js';
 
 function TeamBadge({ name, logo }) {
@@ -59,6 +59,7 @@ export function MatchCard({
   match,
   isTomorrow = false,
   nowMs,
+  probationMap = null,
   onInspect,
   onRemove,
   actionSlot,
@@ -95,8 +96,11 @@ export function MatchCard({
   const failWidth = (failCount / 21) * 100;
 
   const support = match.tipSupport || null;
+  const probation = evaluateProbationRequalification(match, probationMap);
+  const blockedByProbation = probation.onProbation && !probation.cleared;
   const effectiveOdd = Number(match.pickOdd);
   const blockedByTeam =
+    blockedByProbation ||
     (support?.teamFails?.length ?? 0) > 0 ||
     match.context === 'CUP_VARIANCE' ||
     match.context === 'TRAP' ||
@@ -315,11 +319,22 @@ export function MatchCard({
               >
                 {isGreenLight
                   ? `🟢 BET NOW · Kelly ${kellyStake}%`
+                  : blockedByProbation
+                  ? `🛑 SERIOUS ANALYSIS LOCK (${probation.gatesPassed}/${probation.gatesTotal})`
                   : blockedByTeam
                   ? '🛑 AUTO-BLOCKED (Quality Guard)'
                   : `⏳ Auto-Watching 30s (≥ @${targetOdd.toFixed(2)})`}
               </span>
             </div>
+            {blockedByProbation && probation.record && (
+              <div className="rounded-lg border border-rose-500/45 bg-rose-500/15 px-2.5 py-1.5 text-[10px] text-rose-200 flex items-start gap-1.5">
+                <ShieldAlert className="h-3.5 w-3.5 text-rose-400 shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-white">Prior Tip Loss Probation ({probation.record.team}):</strong>{' '}
+                  {probation.record.reason}. Locked until all 5/5 Serious Analysis re-qualification gates pass.
+                </span>
+              </div>
+            )}
           </div>
         )}
 

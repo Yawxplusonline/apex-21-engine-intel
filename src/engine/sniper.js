@@ -5,7 +5,7 @@
 // - Shin-De-Vigged Dixon-Coles Positive EV (>= +2.0% Tiered / >= +5.0% Strict) & Floor >= 1.16
 // - High-Probability Floor (>=70% on Core 1X/X2, 10m Interval, Step-Down & 0-0 HT Pivot)
 
-import { getMatchPhase } from './analyzer.js';
+import { evaluateProbationRequalification, getMatchPhase } from './analyzer.js';
 import {
   classifyEvBand,
   computeExpectedValue,
@@ -33,6 +33,7 @@ export function buildUnifiedSniperTips({
   tomorrowMatches = [],
   nowMs = Date.now(),
   evMode = 'STANDARD', // 'STANDARD' (>=+2.0% EV tiered) | 'STRICT_5PCT' (Target = Fair x 1.05, >=+5.0% EV)
+  probationMap = null,
 }) {
   const strictFivePct = evMode === 'STRICT_5PCT';
   const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
@@ -40,11 +41,15 @@ export function buildUnifiedSniperTips({
 
   const ingest = (m, isToday) => {
     const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
+    const probation = evaluateProbationRequalification(m, probationMap);
+    const blockedByProbation = probation.onProbation && !probation.cleared;
     const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
     const isRlmOrCrashed = Boolean(m.steamForensics?.isCrashedBottom) || Number(m.steamPct ?? 0) < -2.5;
     const isHighJuice = Number(m.overround ?? 105) > 108.5;
 
-    const matchGuardReason = isCupOrTrap
+    const matchGuardReason = blockedByProbation
+      ? `PROBATION (${probation.gatesPassed}/${probation.gatesTotal} GATES)`
+      : isCupOrTrap
       ? 'CUP / TRAP GUARD'
       : isRlmOrCrashed
       ? 'RLM / BOTTOM CAP'
@@ -52,12 +57,17 @@ export function buildUnifiedSniperTips({
       ? 'HIGH JUICE >108.5%'
       : null;
 
-    // 1. Core System Tip (1X / X2 / Denmark O1.5)
+    // 1. Core System Tip (Priority: 1X Home/Draw & Denmark Over 1.5; Strict X2)
     if (m.tipSupport) {
       items.push({
         key: `core::${m.id}`,
         category: 'CORE',
-        categoryLabel: 'Core 1X/X2',
+        categoryLabel:
+          m.league === 'denmark2'
+            ? '★ Denmark O1.5'
+            : m.pick === '1X'
+            ? '★ Priority 1X'
+            : 'Verified X2',
         footballComPath:
           m.pick === 'Over 1.5 Goals'
             ? 'Football.com → Goals → Over 1.5'
@@ -66,14 +76,23 @@ export function buildUnifiedSniperTips({
         isToday,
         marketLabel: m.pick,
         modelProb: m.modelProb || 0.7,
-        minProbFloor: 0.7,
+        minProbFloor: m.pick === 'X2' ? 0.74 : 0.7,
         baseOdd: Number(m.pickOdd),
         baseTargetOdd: Number(m.tipSupport.targetGreenLightOdd || 1.18),
         minOddFloor: 1.16,
         teamFailsCount,
+        probation,
         blockedByTeam: teamFailsCount > 0 || Boolean(matchGuardReason),
-        blockLabel: teamFailsCount > 0 ? '🛑 TEAM FAIL' : matchGuardReason ? `🛑 ${matchGuardReason}` : null,
-        sniperNote: m.isLive15to25ZeroZero
+        blockLabel: blockedByProbation
+          ? `🛑 SERIOUS ANALYSIS (${probation.gatesPassed}/${probation.gatesTotal})`
+          : teamFailsCount > 0
+          ? '🛑 TEAM FAIL'
+          : matchGuardReason
+          ? `🛑 ${matchGuardReason}`
+          : null,
+        sniperNote: blockedByProbation
+          ? `⚠️ PROBATION LOCK: ${probation.record?.team} failed a prior tip (${probation.record?.lastLossPick} @ ${Number(probation.record?.lastLossOdd || 0).toFixed(2)}, ${probation.record?.lastLossScore}). Requires all 5/5 Serious Analysis gates.`
+          : m.isLive15to25ZeroZero
           ? `⚡ AUTO 15'–25' (0–0) LIVE WINDOW ACTIVE — Monitoring live dominance & price drift.`
           : m.tipSupport.supportAction,
       });
@@ -570,5 +589,244 @@ export function buildBetNowSecondHalfGoalTips({
       .filter((x) => !x.qualified && x.meetsModelGate && !x.guardReason?.includes('CUP'))
       .sort(sortFn),
     totalScanned: evaluated.length,
+  };
+}
+
+/**
+ * 4 Separate Odds-Band Bet Now Decks:
+ * 1. Sweet Spot (1.16 – 1.25) — #1 Focus Band (17W-0L historical DNA)
+ * 2. Short (< 1.16) — High-Hit-Rate Safe Bankers (11W-0L historical DNA · Model >= 86% · 0 Team Fails)
+ * 3. Mid Value (1.26 – 1.40) — Profitable Mid-Odds Band (5W-0L historical DNA)
+ * 4. High Value (> 1.40) — Strict High-Bar Value Band (Always >= +5% EV · Zero RLM · 0 Team Fails)
+ *
+ * Focuses first on 1X (Home or Draw) & Denmark 1st Div Over 1.5 Goals, also routes clean verified X2
+ * and already-qualified profitable Over 1.5 / 2H Goal plays into their exact odds band, while
+ * strictly enforcing the Lost-Team Serious Analysis Probation Shield.
+ */
+export function buildOddsBandBetNowDecks({
+  todayMatches = [],
+  tomorrowMatches = [],
+  nowMs = Date.now(),
+  evMode = 'STANDARD',
+  probationMap = null,
+  over15Deck = null,
+  secondHalfGoalDeck = null,
+}) {
+  const strictFivePct = evMode === 'STRICT_5PCT';
+  const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
+  const pool = [
+    ...activeToday.map((m) => ({ match: m, isToday: true })),
+    ...tomorrowMatches.map((m) => ({ match: m, isToday: false })),
+  ];
+
+  const buckets = {
+    sweetSpot: { qualified: [], watchlist: [], blockedProbation: [] },
+    short: { qualified: [], watchlist: [], blockedProbation: [] },
+    midValue: { qualified: [], watchlist: [], blockedProbation: [] },
+    highValue: { qualified: [], watchlist: [], blockedProbation: [] },
+  };
+
+  const getBandKey = (odd) => {
+    if (odd < 1.16) return 'short';
+    if (odd <= 1.25) return 'sweetSpot';
+    if (odd <= 1.4) return 'midValue';
+    return 'highValue';
+  };
+
+  // 1. Ingest all Core System Matches (1X, Denmark Over 1.5, Verified X2)
+  for (const { match: m, isToday } of pool) {
+    if (!m) continue;
+    const odd = Number(m.pickOdd);
+    if (!Number.isFinite(odd) || odd < 1.01) continue;
+
+    const bandKey = getBandKey(odd);
+    const probation = evaluateProbationRequalification(m, probationMap);
+    const blockedByProbation = probation.onProbation && !probation.cleared;
+
+    const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
+    const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
+    const isCrashed = Boolean(m.steamForensics?.isCrashedBottom);
+    const isHighJuice = Number(m.overround ?? 105) > 108.5;
+    const steamPct = Number(m.steamPct ?? 0);
+    const isAwayPick = m.pick === 'X2';
+    const isRlmBlocked = isAwayPick ? steamPct < -1.0 : steamPct < -2.5;
+
+    const isPriorityMarket =
+      m.pick === '1X' || (m.league === 'denmark2' && m.pick === 'Over 1.5 Goals');
+    const modelProb = Number(m.modelProb || 0);
+    const modelProbPct = Number((modelProb * 100).toFixed(1));
+    const fairOdd = Number(m.fairOdd || (1 / Math.max(0.05, modelProb)).toFixed(2));
+    const liveEv = computeExpectedValue(modelProb, odd);
+    const evBand = classifyEvBand(liveEv);
+
+    const universalBlocked =
+      blockedByProbation ||
+      teamFailsCount > 0 ||
+      isCupOrTrap ||
+      isCrashed ||
+      isHighJuice ||
+      isRlmBlocked;
+
+    let qualified = false;
+    let liveKelly = 0;
+    let targetOdd = Number(Math.max(1.16, fairOdd * (strictFivePct ? 1.05 : 1.02)).toFixed(2));
+    let guardReason = blockedByProbation
+      ? `SERIOUS ANALYSIS LOCK (${probation.gatesPassed}/${probation.gatesTotal})`
+      : teamFailsCount > 0
+      ? `${teamFailsCount} TEAM FAIL(S)`
+      : isCupOrTrap
+      ? 'CUP / TRAP GUARD'
+      : isRlmBlocked
+      ? `RLM DRIFT (${steamPct}%)`
+      : isCrashed
+      ? 'CRASHED BOTTOM'
+      : isHighJuice
+      ? `HIGH JUICE (${m.overround}%)`
+      : null;
+
+    if (!universalBlocked) {
+      if (bandKey === 'sweetSpot') {
+        const minProb = isAwayPick ? 0.8 : 0.76;
+        const minEv = strictFivePct ? 5.0 : isAwayPick ? 1.0 : 0.0;
+        const rawQk = computeQuarterKellyStake(modelProb, odd, 1.16);
+        const cap = liveEv >= 5.0 ? 3.0 : liveEv >= 3.0 ? 1.5 : liveEv >= 1.0 ? 1.25 : 1.0;
+        liveKelly = rawQk > 0 ? Number(Math.min(cap, rawQk).toFixed(2)) : liveEv >= 0 ? 1.0 : 0;
+        qualified = modelProb >= minProb && liveEv >= minEv && liveKelly > 0;
+      } else if (bandKey === 'short') {
+        targetOdd = Number(Math.max(1.04, fairOdd).toFixed(2));
+        // Short (<1.16) bankers: strictly require >=86% model prob (>=90% in Strict mode) & 0 Team/Trap/RLM/Cup flags
+        const minProb = strictFivePct ? 0.9 : isAwayPick ? 0.88 : 0.86;
+        const rawQk = computeQuarterKellyStake(modelProb, odd, 1.02);
+        liveKelly = rawQk > 0 ? Number(Math.min(1.5, rawQk).toFixed(2)) : modelProb >= minProb ? 1.0 : 0;
+        qualified = modelProb >= minProb && (!strictFivePct || liveEv >= -2.5);
+      } else if (bandKey === 'midValue') {
+        const minProb = isAwayPick ? 0.74 : 0.72;
+        const minEv = strictFivePct ? 5.0 : 1.5;
+        const rawQk = computeQuarterKellyStake(modelProb, odd, 1.26);
+        const cap = liveEv >= 5.0 ? 3.0 : liveEv >= 3.0 ? 1.5 : 1.25;
+        liveKelly = rawQk > 0 ? Number(Math.min(cap, rawQk).toFixed(2)) : 0;
+        qualified = modelProb >= minProb && liveEv >= minEv && liveKelly > 0;
+      } else {
+        // High Value (>1.40): always requires strict >=+5.0% EV, 0 RLM drift (>= -1.0%), 0 Team Fails
+        targetOdd = Number(Math.max(1.41, fairOdd * 1.05).toFixed(2));
+        const minProb = isAwayPick ? 0.7 : 0.68;
+        const rawQk = computeQuarterKellyStake(modelProb, odd, 1.41);
+        liveKelly = rawQk > 0 && liveEv >= 5.0 ? rawQk : 0;
+        qualified = modelProb >= minProb && liveEv >= 5.0 && steamPct >= -1.0 && liveKelly > 0;
+      }
+    }
+
+    const entry = {
+      key: `band-${bandKey}-core::${m.id}`,
+      match: m,
+      isToday,
+      bandKey,
+      sourceType: 'CORE',
+      isPriorityMarket,
+      marketBadge:
+        m.league === 'denmark2'
+          ? '★ DENMARK O1.5'
+          : m.pick === '1X'
+          ? '★ PRIORITY 1X'
+          : 'VERIFIED X2',
+      marketLabel: m.pick,
+      footballComPath:
+        m.pick === 'Over 1.5 Goals'
+          ? 'Football.com → Goals → Over 1.5'
+          : `Football.com → Main → Double Chance (${m.pick})`,
+      effectiveOdd: odd,
+      fairOdd,
+      targetOdd,
+      modelProb,
+      modelProbPct,
+      liveEv,
+      evBand,
+      liveKelly,
+      probation,
+      guardReason,
+      qualified,
+    };
+
+    if (blockedByProbation) {
+      buckets[bandKey].blockedProbation.push(entry);
+    } else if (qualified) {
+      buckets[bandKey].qualified.push(entry);
+    } else if (!universalBlocked && modelProb >= 0.68) {
+      buckets[bandKey].watchlist.push(entry);
+    }
+  }
+
+  // 2. Also route already-qualified profitable Over 1.5 & 2H Goal plays into their matching Odds Band!
+  const goalCandidates = [
+    ...(over15Deck?.qualified || []).map((t) => ({
+      ...t,
+      sourceType: 'OVER15',
+      marketBadge: 'PROFITABLE O1.5',
+      isPriorityMarket: t.match?.league === 'denmark2',
+    })),
+    ...(secondHalfGoalDeck?.qualified || []).map((t) => ({
+      ...t,
+      sourceType: 'SECOND_HALF_GOAL',
+      marketBadge: 'PROFITABLE 2H GOAL',
+      isPriorityMarket: false,
+    })),
+  ];
+
+  for (const g of goalCandidates) {
+    const odd = Number(g.effectiveOdd);
+    if (!Number.isFinite(odd) || odd < 1.01) continue;
+    const bandKey = getBandKey(odd);
+    const probation = evaluateProbationRequalification(g.match, probationMap);
+    if (probation.onProbation && !probation.cleared) continue;
+
+    // Avoid duplicating exact same match + Over 1.5 if Denmark core already added it
+    const alreadyExists = buckets[bandKey].qualified.some(
+      (x) => x.match.id === g.match.id && x.marketLabel === g.marketLabel
+    );
+    if (alreadyExists) continue;
+
+    buckets[bandKey].qualified.push({
+      key: `band-${bandKey}-${g.sourceType}::${g.match.id}`,
+      match: g.match,
+      isToday: g.isToday,
+      bandKey,
+      sourceType: g.sourceType,
+      isPriorityMarket: g.isPriorityMarket,
+      marketBadge: g.marketBadge,
+      marketLabel: g.marketLabel,
+      footballComPath: g.footballComPath,
+      effectiveOdd: odd,
+      fairOdd: g.fairOdd,
+      targetOdd: g.targetOdd,
+      modelProb: g.modelProb,
+      modelProbPct: g.modelProbPct,
+      liveEv: g.liveEv,
+      evBand: g.evBand,
+      liveKelly: g.liveKelly,
+      probation,
+      guardReason: null,
+      qualified: true,
+    });
+  }
+
+  // Sort every band: Priority 1X / Denmark O1.5 first -> Today -> Highest EV -> Highest Model Prob
+  const sortBand = (a, b) =>
+    Number(b.isPriorityMarket) - Number(a.isPriorityMarket) ||
+    Number(b.isToday) - Number(a.isToday) ||
+    b.liveEv - a.liveEv ||
+    b.modelProb - a.modelProb;
+
+  Object.values(buckets).forEach((b) => {
+    b.qualified.sort(sortBand);
+    b.watchlist.sort(sortBand);
+    b.blockedProbation.sort(sortBand);
+  });
+
+  const probationList = probationMap instanceof Map ? Array.from(probationMap.values()) : [];
+
+  return {
+    ...buckets,
+    probationList,
+    totalScanned: pool.length,
   };
 }

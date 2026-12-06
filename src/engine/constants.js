@@ -29,6 +29,20 @@ export const ALLOWED_SYSTEM_LEAGUE_IDS = new Set(
   LEAGUES.filter((l) => l.id !== 'ALL').map((l) => l.id)
 );
 
+// Permanently seeded clubs whose prior system tip LOST — locked under Serious Analysis Probation
+// (Also dynamically extended from every LOST entry in the Win/Loss Ledger)
+export const SEEDED_PROBATION_CLUBS = [
+  {
+    team: 'Kuching City',
+    lastLossMatch: 'Kitchee SC vs Kuching City',
+    lastLossPick: 'X2',
+    lastLossOdd: 1.71,
+    lastLossScore: '2 - 0 (FT)',
+    lastLossDate: '2026-12-03',
+    reason: 'Prior Away/Draw (X2 @ 1.71) tip failed 2–0 FT after severe RLM drift (@1.29 → @1.71)',
+  },
+];
+
 export const SLOW_START_LEAGUE_IDS = new Set([
   'egypt',
   'algeria',

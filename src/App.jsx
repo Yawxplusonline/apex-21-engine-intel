@@ -15,6 +15,7 @@ import {
 } from './engine/constants.js';
 import {
   buildAnalyzedSystemMatch,
+  buildProbationTeamMap,
   getCountdownToMidnightUtc,
   getCurrentUtcInfo,
   getMatchPhase,
@@ -30,6 +31,7 @@ import {
 } from './engine/storage.js';
 import { MatchCard } from './components/MatchCard.jsx';
 import { BetNowSection } from './components/BetNowSection.jsx';
+import { BetNowOddsBandSection } from './components/BetNowOddsBandSection.jsx';
 import { BetNowOver15Section } from './components/BetNowOver15Section.jsx';
 import { BetNowSecondHalfGoalSection } from './components/BetNowSecondHalfGoalSection.jsx';
 import { SmartCashSection } from './components/SmartCashSection.jsx';
@@ -37,6 +39,7 @@ import { GreenLightSniperPanel } from './components/GreenLightSniperPanel.jsx';
 import {
   buildBetNowOver15Tips,
   buildBetNowSecondHalfGoalTips,
+  buildOddsBandBetNowDecks,
   buildUnifiedSniperTips,
 } from './engine/sniper.js';
 import { DroppingOddsPanel } from './components/DroppingOddsPanel.jsx';
@@ -49,6 +52,10 @@ import { AuditModal } from './components/Modals.jsx';
 
 const NAV_LINKS = [
   { href: '#bet-now-section', label: '🟢 Bet Now', highlight: true },
+  { href: '#bet-now-sweet-spot-section', label: '🎯 Sweet Spot (1.16–1.25)', highlight: true },
+  { href: '#bet-now-short-section', label: '🛡️ Short (<1.16)', highlightCyan: true },
+  { href: '#bet-now-mid-value-section', label: '💎 Mid Value (1.26–1.40)', highlightCyan: true },
+  { href: '#bet-now-high-value-section', label: '🔥 High Value (>1.40)', highlightAmber: true },
   { href: '#bet-now-over15-section', label: '⚽ Bet Now Over 1.5', highlightCyan: true },
   { href: '#bet-now-2h-goal-section', label: '⏱️ Bet Now 2H Goal', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
@@ -422,6 +429,9 @@ export default function App() {
     return counts;
   }, [activeTodayMatches, tomorrowMatches]);
 
+  // Dynamic Lost-Team Serious Analysis Probation Map (permanently seeds Kuching City + all LOST ledger clubs)
+  const probationMap = useMemo(() => buildProbationTeamMap(history), [history]);
+
   // Unified 5-engine Autonomous Sniper & Green-Light tips (shared between BetNowSection & GreenLightSniperPanel)
   const allSniperTips = useMemo(
     () =>
@@ -430,8 +440,9 @@ export default function App() {
         tomorrowMatches,
         nowMs,
         evMode,
+        probationMap,
       }),
-    [todayMatches, tomorrowMatches, nowMs, evMode]
+    [todayMatches, tomorrowMatches, nowMs, evMode, probationMap]
   );
 
   // Separate Dedicated Profitable-Odds Decks: Bet Now Over 1.5 & Bet Now 2H Goal
@@ -455,6 +466,21 @@ export default function App() {
         evMode,
       }),
     [todayMatches, tomorrowMatches, nowMs, evMode]
+  );
+
+  // 4 Separate Odds-Band Bet Now Decks (Sweet Spot, Short, Mid Value, High Value)
+  const oddsBandDecks = useMemo(
+    () =>
+      buildOddsBandBetNowDecks({
+        todayMatches,
+        tomorrowMatches,
+        nowMs,
+        evMode,
+        probationMap,
+        over15Deck,
+        secondHalfGoalDeck,
+      }),
+    [todayMatches, tomorrowMatches, nowMs, evMode, probationMap, over15Deck, secondHalfGoalDeck]
   );
 
   const handleSyncFromBookmakers = useCallback(
@@ -708,6 +734,71 @@ export default function App() {
           onNotifyToast={showToast}
         />
 
+        {/* Separate Odds-Band Deck 1: Bet Now — Sweet Spot (1.16 – 1.25) */}
+        <BetNowOddsBandSection
+          sectionId="bet-now-sweet-spot-section"
+          bandTitle="Bet Now — Sweet Spot"
+          oddsRangeLabel="1.16 – 1.25"
+          trackRecordLabel="17W–0L · 100% (#1 FOCUS BAND)"
+          subtitle="Primary profit focus band (1.16–1.25): prioritizes 1X (Home or Draw, 27W–0L) & Denmark 1st Div Over 1.5 Goals with 0 Team Fails, zero RLM/Cup/Trap flags, and Lost-Team Probation protection."
+          theme="emerald"
+          deck={oddsBandDecks.sweetSpot}
+          probationList={oddsBandDecks.probationList}
+          evMode={evMode}
+          onEvModeChange={handleEvModeChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
+        {/* Separate Odds-Band Deck 2: Bet Now — Short (< 1.16) */}
+        <BetNowOddsBandSection
+          sectionId="bet-now-short-section"
+          bandTitle="Bet Now — Short"
+          oddsRangeLabel="< 1.16 (1.02 – 1.15)"
+          trackRecordLabel="11W–0L · 100% (SAFE BANKERS)"
+          subtitle="Ultra-high-hit-rate Short odds (<1.16): strictly requires ≥86% Dixon-Coles win probability, 0 Team Fails, clean bookmaker margin (≤108.5%), and zero Cup/RLM/Trap flags."
+          theme="sky"
+          deck={oddsBandDecks.short}
+          probationList={oddsBandDecks.probationList}
+          evMode={evMode}
+          onEvModeChange={handleEvModeChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
+        {/* Separate Odds-Band Deck 3: Bet Now — Mid Value (1.26 – 1.40) */}
+        <BetNowOddsBandSection
+          sectionId="bet-now-mid-value-section"
+          bandTitle="Bet Now — Mid Value"
+          oddsRangeLabel="1.26 – 1.40"
+          trackRecordLabel="5W–0L · 100% (+155u)"
+          subtitle="Profitable Mid-Value band (1.26–1.40): requires ≥72% model probability, strictly positive +EV (≥+1.5% Tiered / ≥+5% Strict), 0 Team Fails, and zero traps."
+          theme="teal"
+          deck={oddsBandDecks.midValue}
+          probationList={oddsBandDecks.probationList}
+          evMode={evMode}
+          onEvModeChange={handleEvModeChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
+        {/* Separate Odds-Band Deck 4: Bet Now — High Value (> 1.40) */}
+        <BetNowOddsBandSection
+          sectionId="bet-now-high-value-section"
+          bandTitle="Bet Now — High Value"
+          oddsRangeLabel="> 1.40"
+          trackRecordLabel="HIGH-BAR VALUE · STRICT ≥ +5% EV"
+          subtitle="Strict High-Value band (>1.40): enforces ≥+5.0% EV, zero RLM drift (≥−1.0%), 0 Team Fails, and the 5-gate Lost-Team Serious Analysis Probation Lock (protects against away upsets)."
+          theme="amber"
+          deck={oddsBandDecks.highValue}
+          probationList={oddsBandDecks.probationList}
+          showProbationBanner={true}
+          evMode={evMode}
+          onEvModeChange={handleEvModeChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
         {/* Bet Now Over 1.5 — Separate Dedicated Profitable Over 1.5 Goals Deck */}
         <BetNowOver15Section
           deck={over15Deck}
@@ -952,6 +1043,7 @@ export default function App() {
                   match={m}
                   isTomorrow={false}
                   nowMs={nowMs}
+                  probationMap={probationMap}
                   onInspect={setAuditMatch}
                   onRemove={handleRemoveCustomMatch}
                 />
@@ -1008,6 +1100,7 @@ export default function App() {
                   match={m}
                   isTomorrow={true}
                   nowMs={nowMs}
+                  probationMap={probationMap}
                   onInspect={setAuditMatch}
                   onRemove={handleRemoveCustomMatch}
                 />
@@ -1056,7 +1149,7 @@ export default function App() {
       </main>
 
       {/* Modals */}
-      <AuditModal match={auditMatch} onClose={() => setAuditMatch(null)} />
+      <AuditModal match={auditMatch} probationMap={probationMap} onClose={() => setAuditMatch(null)} />
     </div>
   );
 }

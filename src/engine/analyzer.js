@@ -6,6 +6,7 @@ import {
   OVER_05_STEPDOWN_CLUBS,
   OVER_15_STEPDOWN_CLUBS,
   SECOND_HALF_HIGHEST_CLUBS,
+  SEEDED_PROBATION_CLUBS,
   SLOW_START_LEAGUE_IDS,
   TEAM_ALIASES,
   TEAM_ONLY_TARGETS,
@@ -58,6 +59,131 @@ export function getCountdownToMidnightUtc(nowMs = Date.now()) {
 export function getLeagueLabel(id) {
   const found = LEAGUES.find((l) => l.id === id);
   return found ? found.label : id;
+}
+
+export function normalizeClubKey(name = '') {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\b(fc|sc|ac|cf|cd|as|cr|ir|afc|fk|bk|sk|ik|if|united|city)\b/g, (m) =>
+      m === 'united' || m === 'city' ? m : ''
+    )
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function buildProbationTeamMap(history = []) {
+  const map = new Map();
+
+  // 1. Seed permanently known prior-loss clubs (e.g., Kuching City — X2 @ 1.71 lost 2-0 FT)
+  for (const item of SEEDED_PROBATION_CLUBS) {
+    const key = normalizeClubKey(item.team);
+    if (!key) continue;
+    map.set(key, {
+      ...item,
+      lossCount: 1,
+    });
+  }
+
+  // 2. Dynamically scan every LOST entry in the persistent Win/Loss Ledger
+  if (Array.isArray(history)) {
+    for (const h of history) {
+      if (!h || h.status !== 'LOST' || !h.match) continue;
+      const parts = String(h.match).split(/\s+vs\s+/i);
+      const home = (parts[0] || '').trim();
+      const away = (parts[1] || '').trim();
+      const failedTeams =
+        h.pick === '1X' ? [home] : h.pick === 'X2' ? [away] : [home, away];
+
+      for (const teamName of failedTeams) {
+        const key = normalizeClubKey(teamName);
+        if (!key) continue;
+        const prev = map.get(key);
+        const alreadySameMatch = prev && prev.lastLossMatch === h.match;
+        map.set(key, {
+          team: teamName,
+          lastLossMatch: h.match,
+          lastLossPick: h.pick,
+          lastLossOdd: Number(h.odd) || 0,
+          lastLossScore: h.score || 'FT Loss',
+          lastLossDate: h.isoDate || h.date || '',
+          lossCount: alreadySameMatch ? prev.lossCount : (prev?.lossCount || 0) + 1,
+          reason:
+            prev?.reason && alreadySameMatch
+              ? prev.reason
+              : `Prior ${h.pick} @ ${Number(h.odd || 0).toFixed(2)} tip failed (${h.score || 'FT Loss'}) in ${h.match}`,
+        });
+      }
+    }
+  }
+
+  return map;
+}
+
+export function evaluateProbationRequalification(match, probationMap) {
+  if (!match || !(probationMap instanceof Map) || probationMap.size === 0) {
+    return { onProbation: false, cleared: true, record: null, gatesPassed: 5, gatesTotal: 5, gates: [] };
+  }
+
+  const parts = String(match.match || '').split(/\s+vs\s+/i);
+  const home = (parts[0] || '').trim();
+  const away = (parts[1] || '').trim();
+  const backedTeams =
+    match.pick === '1X' ? [home] : match.pick === 'X2' ? [away] : [home, away];
+
+  let matchedRecord = null;
+  for (const t of backedTeams) {
+    const key = normalizeClubKey(t);
+    if (key && probationMap.has(key)) {
+      matchedRecord = probationMap.get(key);
+      break;
+    }
+  }
+
+  if (!matchedRecord) {
+    return { onProbation: false, cleared: true, record: null, gatesPassed: 5, gatesTotal: 5, gates: [] };
+  }
+
+  const teamFailsCount = match.tipSupport?.teamFails?.length ?? 0;
+  const passCount = match.passCount ?? match.consensus ?? 0;
+  const failCount = match.failCount ?? 0;
+  const steamPct = Number(match.steamPct ?? 0);
+  const overround = Number(match.overround ?? 108);
+  const evPct = Number(match.evPct ?? 0);
+  const modelProb = Number(match.modelProb ?? 0);
+  const lineupsConfirmed = Boolean(match.lineupsConfirmed);
+
+  const gates = [
+    {
+      label: '0 Team Fails (E1/E3/E4/E8/E11–E13/E18)',
+      passed: teamFailsCount === 0,
+    },
+    {
+      label: 'Elite Consensus (≥19/21 PASS & 0 Fails)',
+      passed: passCount >= 19 && failCount === 0,
+    },
+    {
+      label: 'Zero RLM Drift (≥0%) & Clean Margin (≤107%)',
+      passed: steamPct >= 0 && overround <= 107.0,
+    },
+    {
+      label: 'Confirmed Starting XI & Strong +EV (≥+5%)',
+      passed: lineupsConfirmed && evPct >= 5.0,
+    },
+    {
+      label: 'Safe Home 1X Market or ≥82% Model Dominance',
+      passed: match.pick === '1X' || modelProb >= 0.82,
+    },
+  ];
+
+  const gatesPassed = gates.filter((g) => g.passed).length;
+  return {
+    onProbation: true,
+    cleared: gatesPassed === gates.length,
+    record: matchedRecord,
+    gatesPassed,
+    gatesTotal: gates.length,
+    gates,
+  };
 }
 
 export function isVerifiedTargetTeam(name) {
@@ -439,7 +565,8 @@ export function buildAnalyzedSystemMatch(raw) {
     ? safeOdd(raw.o15, 1.3)
     : quant.marketBookieOdds?.over15 || Number(Math.max(1.08, quant.fairOdds.over15 * 0.96).toFixed(2));
 
-  // 2. Independent EV-Aware Market Selection (respecting strict Denmark Over 1.5 / others 1X or X2 rules)
+  // 2. Priority Market Selection: focuses on 1X (Home or Draw, 27W-0L) & Denmark Over 1.5 Goals (1W-0L)
+  // Stricter bar for X2 (Away or Draw): requires clear dominance (≥70-72%) & never backs a seeded-probation away club unless ≥82%
   let pick = '1X';
   let pickOdd = o1x;
   let modelProb = quant.probs.dc1X;
@@ -453,11 +580,17 @@ export function buildAnalyzedSystemMatch(raw) {
   } else {
     const ev1X = computeExpectedValue(quant.probs.dc1X, o1x);
     const evX2 = computeExpectedValue(quant.probs.dcX2, ox2);
+    const awayKey = normalizeClubKey(awayTeam);
+    const awaySeededProbation = SEEDED_PROBATION_CLUBS.some(
+      (c) => normalizeClubKey(c.team) === awayKey
+    );
+
     const pickAwayByModel =
       !bothVerified &&
-      ((quant.probs.dcX2 > quant.probs.dc1X && quant.probs.dcX2 >= 0.64) ||
-        (evX2 > ev1X + 3.0 && quant.probs.dcX2 >= 0.62) ||
-        (awayVerified && !homeVerified && o2 < o1));
+      (!awaySeededProbation || quant.probs.dcX2 >= 0.82) &&
+      ((quant.probs.dcX2 >= 0.72 && quant.probs.dcX2 > quant.probs.dc1X + 0.06) ||
+        (awayVerified && !homeVerified && o2 < o1 && quant.probs.dcX2 >= 0.7) ||
+        (evX2 > ev1X + 5.0 && quant.probs.dcX2 >= 0.7));
 
     if (pickAwayByModel) {
       pick = 'X2';

@@ -1,9 +1,11 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { ShieldAlert, X } from 'lucide-react';
+import { evaluateProbationRequalification } from '../engine/analyzer.js';
 
-export function AuditModal({ match, onClose }) {
+export function AuditModal({ match, probationMap = null, onClose }) {
   if (!match) return null;
 
+  const probation = evaluateProbationRequalification(match, probationMap);
   const passCount = match.engines.filter((e) => e.vote === 'PASS').length;
   const neutralCount = match.engines.filter((e) => e.vote === 'NEUTRAL').length;
   const failCount = match.engines.filter((e) => e.vote === 'FAIL').length;
@@ -40,6 +42,47 @@ export function AuditModal({ match, onClose }) {
             <X className="h-3.5 w-3.5" /> Close
           </button>
         </div>
+
+        {/* Lost-Team Serious Analysis Probation Audit */}
+        {probation.onProbation && probation.record && (
+          <div className="rounded-xl border border-rose-500/50 bg-rose-950/35 p-3.5 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/30 pb-2">
+              <span className="font-black uppercase tracking-wide text-rose-200 inline-flex items-center gap-1.5">
+                <ShieldAlert className="h-4 w-4 text-rose-400" />
+                Serious Analysis Probation — {probation.record.team}
+              </span>
+              <span
+                className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${
+                  probation.cleared
+                    ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                    : 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                }`}
+              >
+                {probation.cleared
+                  ? 'CLEARED (5/5 GATES PASSED)'
+                  : `LOCKED (${probation.gatesPassed}/${probation.gatesTotal} GATES)`}
+              </span>
+            </div>
+            <p className="text-[11px] text-rose-100/90">
+              <strong className="text-white">Prior Failed Tip:</strong> {probation.record.reason}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+              {probation.gates.map((g) => (
+                <div
+                  key={g.label}
+                  className={`rounded-lg border px-2.5 py-1.5 font-semibold ${
+                    g.passed
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                      : 'border-rose-500/35 bg-rose-500/10 text-rose-200'
+                  }`}
+                >
+                  {g.passed ? '✓ ' : '✕ '}
+                  {g.label}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Dixon-Coles Quantitative Summary */}
         {match.quant && (
