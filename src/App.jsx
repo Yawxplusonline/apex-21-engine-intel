@@ -481,6 +481,41 @@ export default function App() {
     [todayMatches, nowMs]
   );
 
+  // Remaining pre-match (not yet kicked off) games today — triggers Early Next-Day Auto-Promotion at <= 5
+  const upcomingTodayCount = useMemo(
+    () => todayMatches.filter((m) => getMatchPhase(m, nowMs).phase === 'UPCOMING').length,
+    [todayMatches, nowMs]
+  );
+
+  const EARLY_PROMOTE_THRESHOLD = 5;
+  const earlyNextDayActive =
+    tomorrowMatches.length > 0 && upcomingTodayCount <= EARLY_PROMOTE_THRESHOLD;
+
+  // Auto-promote Tomorrow's opening-odds matches into active Today decks once <= 5 pre-match games remain today
+  const deckTodayMatches = useMemo(() => {
+    if (!earlyNextDayActive) return todayMatches;
+    const seen = new Set(todayMatches.map((m) => m.id));
+    const promoted = tomorrowMatches
+      .filter((m) => !seen.has(m.id))
+      .map((m) => ({ ...m, isEarlyNextDay: true }));
+    return [...todayMatches, ...promoted];
+  }, [earlyNextDayActive, todayMatches, tomorrowMatches]);
+
+  const deckTomorrowMatches = useMemo(
+    () => (earlyNextDayActive ? [] : tomorrowMatches),
+    [earlyNextDayActive, tomorrowMatches]
+  );
+
+  const earlyPromoteNotifiedRef = useRef('');
+  useEffect(() => {
+    if (earlyNextDayActive && earlyPromoteNotifiedRef.current !== utcTomorrow.isoDate) {
+      earlyPromoteNotifiedRef.current = utcTomorrow.isoDate;
+      showToast(
+        `⚡ Early Next-Day Active (${upcomingTodayCount} left today): ${tomorrowMatches.length} ${utcTomorrow.displayDate} games auto-promoted for early big odds!`
+      );
+    }
+  }, [earlyNextDayActive, upcomingTodayCount, tomorrowMatches.length, utcTomorrow.isoDate, utcTomorrow.displayDate, showToast]);
+
   const settledTodayCount = useMemo(
     () => todayMatches.filter((m) => getMatchPhase(m, nowMs).phase === 'FINISHED').length,
     [todayMatches, nowMs]
@@ -536,69 +571,69 @@ export default function App() {
   // Dynamic Lost-Team Serious Analysis Probation Map (permanently seeds Kuching City + all LOST ledger clubs)
   const probationMap = useMemo(() => buildProbationTeamMap(history), [history]);
 
-  // Unified 5-engine Autonomous Sniper & Green-Light tips (shared between BetNowSection & GreenLightSniperPanel)
+  // Unified 5-engine Autonomous Sniper & Green-Light tips (auto-includes Tomorrow when <=5 today games remain)
   const allSniperTips = useMemo(
     () =>
       buildUnifiedSniperTips({
-        todayMatches,
-        tomorrowMatches,
+        todayMatches: deckTodayMatches,
+        tomorrowMatches: deckTomorrowMatches,
         nowMs,
         evMode,
         probationMap,
       }),
-    [todayMatches, tomorrowMatches, nowMs, evMode, probationMap]
+    [deckTodayMatches, deckTomorrowMatches, nowMs, evMode, probationMap]
   );
 
   // Separate Dedicated Profitable-Odds Decks: Bet Now Over 1.5 & Bet Now 2H Goal
   const over15Deck = useMemo(
     () =>
       buildBetNowOver15Tips({
-        todayMatches,
-        tomorrowMatches,
+        todayMatches: deckTodayMatches,
+        tomorrowMatches: deckTomorrowMatches,
         nowMs,
         evMode,
       }),
-    [todayMatches, tomorrowMatches, nowMs, evMode]
+    [deckTodayMatches, deckTomorrowMatches, nowMs, evMode]
   );
 
   const secondHalfGoalDeck = useMemo(
     () =>
       buildBetNowSecondHalfGoalTips({
-        todayMatches,
-        tomorrowMatches,
+        todayMatches: deckTodayMatches,
+        tomorrowMatches: deckTomorrowMatches,
         nowMs,
         evMode,
       }),
-    [todayMatches, tomorrowMatches, nowMs, evMode]
+    [deckTodayMatches, deckTomorrowMatches, nowMs, evMode]
   );
 
   // 4 Separate Odds-Band Bet Now Decks (Sweet Spot, Short, Mid Value, High Value)
   const oddsBandDecks = useMemo(
     () =>
       buildOddsBandBetNowDecks({
-        todayMatches,
-        tomorrowMatches,
+        todayMatches: deckTodayMatches,
+        tomorrowMatches: deckTomorrowMatches,
         nowMs,
         evMode,
         probationMap,
         over15Deck,
         secondHalfGoalDeck,
       }),
-    [todayMatches, tomorrowMatches, nowMs, evMode, probationMap, over15Deck, secondHalfGoalDeck]
+    [deckTodayMatches, deckTomorrowMatches, nowMs, evMode, probationMap, over15Deck, secondHalfGoalDeck]
   );
 
   // 3 Separate EV-Band Bet Now Decks (+2.0–4.99% Extra Winners, +2.0–4.99% Tiered-Only Band, 0.0–1.99% Thin Positive EV)
   const evBandDecks = useMemo(
     () =>
       buildTieredEvBandDecks({
-        todayMatches,
-        tomorrowMatches,
+        todayMatches: deckTodayMatches,
+        tomorrowMatches: deckTomorrowMatches,
         nowMs,
         probationMap,
         over15Deck,
         secondHalfGoalDeck,
       }),
-    [todayMatches, tomorrowMatches, nowMs, probationMap, over15Deck, secondHalfGoalDeck]
+    [deckTodayMatches, deckTomorrowMatches, nowMs, probationMap, over15Deck, secondHalfGoalDeck]
   );
 
   const handleSyncFromBookmakers = useCallback(
@@ -688,8 +723,8 @@ export default function App() {
       },
       {
         id: 'TOMORROW',
-        label: "Tomorrow's System-League Games (Auto-Promotes at 00:00 GMT)",
-        badge: `${filteredTomorrowMatches.length} Tmrw`,
+        label: "Tomorrow's System-League Games (Auto-Promotes at ≤5 Games Left)",
+        badge: earlyNextDayActive ? '⚡ Promoted' : `${filteredTomorrowMatches.length} Tmrw`,
       },
       {
         id: 'INTERVAL_5M',
@@ -723,6 +758,7 @@ export default function App() {
       filteredTodayMatches.length,
       dropPool.length,
       filteredTomorrowMatches.length,
+      earlyNextDayActive,
       history.length,
     ]
   );
@@ -841,7 +877,9 @@ export default function App() {
                 <span className="font-bold text-white">{utcToday.displayDate}</span> · Clock:{' '}
                 <span className="font-bold text-emerald-300 font-mono">{utcToday.gmtClock}</span> ·{' '}
                 <span className="font-semibold text-sky-300">
-                  Auto-Rollover ({utcTomorrow.displayDate} · T-{rolloverCountdown})
+                  {earlyNextDayActive
+                    ? `⚡ Early Next-Day Active (${upcomingTodayCount} left today · ${tomorrowMatches.length} ${utcTomorrow.displayDate} promoted)`
+                    : `Next-Day Early Promote: at ≤5 Games Left (${upcomingTodayCount} pre-match left · ${utcTomorrow.displayDate})`}
                 </span>
               </p>
             </div>
@@ -1175,7 +1213,9 @@ export default function App() {
               {kpis.tomorrowTotal}
             </p>
             <p className="mt-1 text-xs text-slate-400">
-              Auto-Promotes at 00:00 GMT · {kpis.leans} Lean(s) Today
+              {earlyNextDayActive
+                ? `⚡ Promoted Early (≤5 Left Today) · ${kpis.leans} Lean(s)`
+                : `Auto-Promotes at ≤5 Games Left (${upcomingTodayCount} left) · ${kpis.leans} Lean(s)`}
             </p>
           </div>
           <div className="mission-card tier-alert rounded-2xl p-4 sm:p-5">
@@ -1474,8 +1514,10 @@ export default function App() {
           oddsBandDecks={oddsBandDecks}
           over15Deck={over15Deck}
           secondHalfGoalDeck={secondHalfGoalDeck}
-          todayMatches={todayMatches}
-          tomorrowMatches={tomorrowMatches}
+          todayMatches={deckTodayMatches}
+          tomorrowMatches={deckTomorrowMatches}
+          earlyNextDayActive={earlyNextDayActive}
+          upcomingTodayCount={upcomingTodayCount}
           probationMap={probationMap}
           nowMs={nowMs}
           onInspect={setAuditMatch}
@@ -1483,8 +1525,8 @@ export default function App() {
 
         {/* Bet Now Clean Value — Dedicated All Clean Value Tips Execution Deck */}
         <BetNowCleanValueSection
-          todayMatches={todayMatches}
-          tomorrowMatches={tomorrowMatches}
+          todayMatches={deckTodayMatches}
+          tomorrowMatches={deckTomorrowMatches}
           nowMs={nowMs}
           probationMap={probationMap}
           onInspect={setAuditMatch}
@@ -1504,8 +1546,8 @@ export default function App() {
 
         {/* Smart Cash — Real-Time 4-Signal Football.com Syndicate Steam & Alert Hub */}
         <SmartCashSection
-          todayMatches={todayMatches}
-          tomorrowMatches={tomorrowMatches}
+          todayMatches={deckTodayMatches}
+          tomorrowMatches={deckTomorrowMatches}
           nowMs={nowMs}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
@@ -1902,13 +1944,16 @@ export default function App() {
                 </span>
               </div>
               <h2 className="mt-1.5 text-base font-black text-white sm:text-lg">
-                Tomorrow&apos;s System-League Games (Auto-Promotes at 00:00 GMT)
+                Tomorrow&apos;s System-League Games (Auto-Promotes at ≤5 Games Left)
               </h2>
               <p className="mt-0.5 text-xs text-slate-400">
-                Live-synced with ESPN + verified Football.com &amp; FootyMetrics fixtures. At{' '}
-                <span className="text-white font-semibold">00:00 GMT</span> (in{' '}
-                <span className="num-tabular text-sky-300 font-mono font-semibold">{rolloverCountdown}</span>), these games automatically promote into{' '}
-                <span className="text-emerald-300 font-semibold">Today&apos;s Live &amp; Upcoming Feed</span> and the next day&apos;s live feed loads automatically.
+                Live-synced with ESPN + verified Football.com &amp; FootyMetrics fixtures. Once{' '}
+                <span className="text-white font-semibold">≤5 pre-match games remain today</span> (currently{' '}
+                <span className="num-tabular text-sky-300 font-mono font-semibold">{upcomingTodayCount} left</span>), these games{' '}
+                <span className="text-emerald-300 font-semibold">
+                  {earlyNextDayActive ? 'ARE PROMOTED EARLY INTO TODAY DECKS' : 'automatically promote early into Today decks'}
+                </span>{' '}
+                so you can lock in big opening odds before sharp money moves them (full calendar rollover at 00:00 GMT · T-{rolloverCountdown}).
               </p>
             </div>
             <span className="num-tabular self-start rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-sky-300 shrink-0">

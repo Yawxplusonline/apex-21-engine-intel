@@ -26,6 +26,8 @@ export function CashoutSection({
   secondHalfGoalDeck = null,
   todayMatches = [],
   tomorrowMatches = [],
+  earlyNextDayActive = false,
+  upcomingTodayCount = 0,
   probationMap = null,
   nowMs = Date.now(),
   onInspect,
@@ -317,6 +319,11 @@ export function CashoutSection({
             <span className="num-tabular rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-slate-200">
               Total Stake: {totalKellyPct}%
             </span>
+            {earlyNextDayActive && (
+              <span className="rounded-full border border-sky-400/50 bg-sky-500/20 px-2.5 py-0.5 text-[11px] font-black text-sky-200">
+                ⚡ EARLY NEXT-DAY ACTIVE (≤5 LEFT TODAY · BIG OPENING ODDS)
+              </span>
+            )}
           </div>
 
           <h2 className="mt-2 text-xl font-black text-white sm:text-2xl flex items-center gap-2">
@@ -395,8 +402,16 @@ export function CashoutSection({
                           {phase.label}
                         </span>
                       ) : (
-                        <span className="rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
-                          {item.isToday ? 'TODAY' : 'TMRW'} · {m.time}
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                            m.isEarlyNextDay
+                              ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                              : 'bg-slate-900 border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {m.isEarlyNextDay
+                            ? `EARLY NEXT-DAY · ${m.time}`
+                            : `${item.isToday ? 'TODAY' : 'TMRW'} · ${m.time}`}
                         </span>
                       )}
                     </div>

@@ -237,8 +237,16 @@ export function BetNowCleanValueSection({
                       >
                         {item.marketBadge}
                       </span>
-                      <span className="rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
-                        {item.isToday ? 'TODAY' : 'TMRW'} · {m.time}
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                          m.isEarlyNextDay
+                            ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {m.isEarlyNextDay
+                          ? `EARLY NEXT-DAY · ${m.time}`
+                          : `${item.isToday ? 'TODAY' : 'TMRW'} · ${m.time}`}
                       </span>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-lime-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
