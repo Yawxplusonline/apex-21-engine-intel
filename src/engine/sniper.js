@@ -843,24 +843,21 @@ export function buildOddsBandBetNowDecks({
  */
 export function buildLegsSlipsDecks({
   todayMatches = [],
-  tomorrowMatches = [],
   nowMs = Date.now(),
-  dayScope = 'ALL', // 'ALL' | 'TODAY'
   probationMap = null,
   over15Deck = null,
   secondHalfGoalDeck = null,
 }) {
+  // Strictly DAILY games only (Today's live & upcoming matches; tomorrow games are never included)
   const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
-  const pool =
-    dayScope === 'TODAY'
-      ? activeToday.map((m) => ({ match: m, isToday: true }))
-      : [
-          ...activeToday.map((m) => ({ match: m, isToday: true })),
-          ...tomorrowMatches.map((m) => ({ match: m, isToday: false })),
-        ];
+  const pool = activeToday.map((m) => ({ match: m, isToday: true }));
 
-  const o15ByMatchId = new Map((over15Deck?.qualified || []).map((t) => [t.match.id, t]));
-  const h2ByMatchId = new Map((secondHalfGoalDeck?.qualified || []).map((t) => [t.match.id, t]));
+  const o15ByMatchId = new Map(
+    (over15Deck?.qualified || []).filter((t) => t.isToday).map((t) => [t.match.id, t])
+  );
+  const h2ByMatchId = new Map(
+    (secondHalfGoalDeck?.qualified || []).filter((t) => t.isToday).map((t) => [t.match.id, t])
+  );
 
   const bestLegPerMatch = [];
 

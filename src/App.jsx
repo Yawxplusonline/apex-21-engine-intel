@@ -1054,10 +1054,9 @@ export default function App() {
           onNotifyToast={showToast}
         />
 
-        {/* Legs Slips — 5 Separate Profitable Multi-Leg Sections (2, 3, 4, 10 & 15 Legs) */}
+        {/* Legs Slips — 5 Separate Daily Profitable Multi-Leg Sections (Today Only: 2, 3, 4, 10 & 15 Legs) */}
         <LegsSlipsSection
           todayMatches={todayMatches}
-          tomorrowMatches={tomorrowMatches}
           nowMs={nowMs}
           probationMap={probationMap}
           over15Deck={over15Deck}

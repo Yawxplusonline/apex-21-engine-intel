@@ -76,7 +76,6 @@ const SLIP_CONFIGS = [
 
 export function LegsSlipsSection({
   todayMatches = [],
-  tomorrowMatches = [],
   nowMs = Date.now(),
   probationMap = null,
   over15Deck = null,
@@ -84,30 +83,27 @@ export function LegsSlipsSection({
   onInspect,
   onNotifyToast,
 }) {
-  const [dayScope, setDayScope] = useState('ALL'); // 'ALL' (Today + Tomorrow) | 'TODAY'
   const [copiedKey, setCopiedKey] = useState(null);
 
   const decks = useMemo(
     () =>
       buildLegsSlipsDecks({
         todayMatches,
-        tomorrowMatches,
         nowMs,
-        dayScope,
         probationMap,
         over15Deck,
         secondHalfGoalDeck,
       }),
-    [todayMatches, tomorrowMatches, nowMs, dayScope, probationMap, over15Deck, secondHalfGoalDeck]
+    [todayMatches, nowMs, probationMap, over15Deck, secondHalfGoalDeck]
   );
 
   async function handleCopySlip(cfg, slip) {
     if (!slip || slip.legs.length === 0) return;
     const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM ${cfg.title.toUpperCase()} SLIP (${slip.legs.length}/${slip.targetLegs} LEGS · Combined @${slip.combinedOdd.toFixed(2)})`,
+      `APEX 21-ENGINE INTEL — FOOTBALL.COM DAILY ${cfg.title.toUpperCase()} SLIP (${slip.legs.length}/${slip.targetLegs} LEGS · TODAY ONLY · Combined @${slip.combinedOdd.toFixed(2)})`,
       ...slip.legs.map(
         (leg, i) =>
-          `${i + 1}. [${leg.isToday ? 'TODAY' : 'TMRW'} ${leg.match.time}] ${leg.match.match} — ${leg.marketLabel} @ ${leg.effectiveOdd.toFixed(2)} | Model ${leg.modelProbPct}% | EV ${leg.liveEv >= 0 ? '+' : ''}${leg.liveEv}% | ${leg.footballComPath}`
+          `${i + 1}. [TODAY ${leg.match.time}] ${leg.match.match} — ${leg.marketLabel} @ ${leg.effectiveOdd.toFixed(2)} | Model ${leg.modelProbPct}% | EV ${leg.liveEv >= 0 ? '+' : ''}${leg.liveEv}% | ${leg.footballComPath}`
       ),
       `Combined Odds: @${slip.combinedOdd.toFixed(2)} | Combined Model Win Prob: ${slip.combinedProbPct}% | Combined EV: ${slip.combinedEvPct >= 0 ? '+' : ''}${slip.combinedEvPct}% | Stake Cap: ${slip.recommendedStakePct}%`,
     ];
@@ -132,26 +128,24 @@ export function LegsSlipsSection({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-400 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950 shadow-sm shadow-indigo-400/40">
               <Ticket className="h-3.5 w-3.5" />
-              LEGS SLIPS · 5 SEPARATE TIERS
+              LEGS SLIPS · DAILY TODAY ONLY
             </span>
             <span className="num-tabular rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-              {decks.eligibleMatchCount} Safe Matches Qualified / {decks.totalScanned} Scanned
+              {decks.eligibleMatchCount} Safe Today Matches / {decks.totalScanned} Active Today
             </span>
             <span className="rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-200">
-              1 UNIQUE LEG PER MATCH · ZERO COIN-FLIPS
+              NO TOMORROW GAMES · AUTO-RESETS 00:00 GMT
             </span>
           </div>
           <h2 className="mt-2 text-lg font-black text-white sm:text-xl flex items-center gap-2">
             <Ticket className="h-5 w-5 text-indigo-400 shrink-0" />
-            Legs Slips — Autonomous Profitable Multi-Leg Builder
+            Legs Slips — Daily Profitable Multi-Leg Builder (Today Only)
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Automatically assembles <strong className="text-white">2 Legs</strong>,{' '}
+            Strictly uses <strong className="text-white">today&apos;s daily games only</strong> (tomorrow&apos;s fixtures are excluded until 00:00 GMT rollover) to assemble <strong className="text-white">2 Legs</strong>,{' '}
             <strong className="text-white">3 Legs</strong>, <strong className="text-white">4 Legs</strong>,{' '}
             <strong className="text-white">10 Legs</strong>, and <strong className="text-white">15 Legs</strong>{' '}
-            separately from your highest-probability, profitable tips (<span className="text-emerald-300 font-semibold">1X</span>,{' '}
-            <span className="text-cyan-300 font-semibold">Over 1.5</span>,{' '}
-            <span className="text-violet-300 font-semibold">2H Goal</span>, verified <span className="text-sky-300 font-semibold">X2</span>) — strictly excluding Probation, Cup, Trap, RLM, and &lt;72% coin-flip games.
+            separately — strictly excluding Probation, Cup, Trap, RLM, and &lt;72% coin-flip games.
           </p>
         </div>
 
@@ -167,28 +161,6 @@ export function LegsSlipsSection({
                 {cfg.title}
               </a>
             ))}
-          </div>
-
-          {/* Day Scope Toggle */}
-          <div className="inline-flex rounded-xl border border-slate-700 bg-slate-900 p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setDayScope('ALL')}
-              className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
-                dayScope === 'ALL' ? 'bg-indigo-400 text-slate-950' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Today + Tomorrow
-            </button>
-            <button
-              type="button"
-              onClick={() => setDayScope('TODAY')}
-              className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
-                dayScope === 'TODAY' ? 'bg-indigo-400 text-slate-950' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Today Only
-            </button>
           </div>
         </div>
       </div>
