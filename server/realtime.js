@@ -202,19 +202,27 @@ function parseLastFiveStats(events = [], kickoffIso) {
   let totalGf = 0;
   let totalGa = 0;
   let counted = 0;
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+  const formLetters = [];
 
   for (const ev of events.slice(0, 5)) {
     const dtMs = Date.parse(ev.gameDate || '');
     if (!Number.isNaN(dtMs) && dtMs < koMs && dtMs > latestMs) {
       latestMs = dtMs;
     }
+    const res = String(ev.gameResult || '').toUpperCase();
+    if (res === 'W' || res === 'D' || res === 'L') {
+      formLetters.push(res);
+      if (res === 'W') wins += 1;
+      else if (res === 'D') draws += 1;
+      else losses += 1;
+    }
     const m = String(ev.score || '').match(/(\d+)\s*[-:]\s*(\d+)/);
     if (m) {
-      // ESPN lastFiveGames lists score as teamGoals-oppGoals or high-low depending on gameResult;
-      // use gameResult ('W','D','L') to orient GF/GA accurately
       const a = parseInt(m[1], 10);
       const b = parseInt(m[2], 10);
-      const res = String(ev.gameResult || '').toUpperCase();
       let gf = a;
       let ga = b;
       if (res === 'W' && a < b) {
@@ -235,10 +243,110 @@ function parseLastFiveStats(events = [], kickoffIso) {
       ? Math.max(24, Math.min(360, Math.round((koMs - latestMs) / 3600000)))
       : null;
 
+  const formCount = wins + draws + losses;
+  const recentPpg = formCount > 0 ? Number(((wins * 3 + draws) / formCount).toFixed(2)) : null;
+
   return {
     restHours,
     l5GfPerGame: counted > 0 ? Number((totalGf / counted).toFixed(2)) : null,
     l5GaPerGame: counted > 0 ? Number((totalGa / counted).toFixed(2)) : null,
+    recentForm: formLetters.join(''),
+    recentPpg,
+    recentWins: wins,
+    recentDraws: draws,
+    recentLosses: losses,
+  };
+}
+
+function parseSeasonSeriesH2H(seasonseries = [], homeName = '', awayName = '') {
+  if (!Array.isArray(seasonseries) || seasonseries.length === 0) return null;
+  const h2hEntry =
+    seasonseries.find((x) => /head-to-head/i.test(String(x?.type || x?.seriesLabel || ''))) ||
+    seasonseries[0];
+  if (!h2hEntry) return null;
+
+  const hKey = teamKey(homeName);
+  const aKey = teamKey(awayName);
+  let homeWins = 0;
+  let awayWins = 0;
+  let draws = 0;
+  let total = 0;
+
+  const events = Array.isArray(h2hEntry.events) ? h2hEntry.events : [];
+  for (const ev of events.slice(0, 5)) {
+    const comps = Array.isArray(ev?.competitors) ? ev.competitors : [];
+    if (comps.length < 2) continue;
+    const hComp = comps.find((c) => teamKey(c.team?.displayName || c.team?.name) === hKey);
+    const aComp = comps.find((c) => teamKey(c.team?.displayName || c.team?.name) === aKey);
+    if (!hComp && !aComp) continue;
+    total += 1;
+    if (hComp?.winner) homeWins += 1;
+    else if (aComp?.winner) awayWins += 1;
+    else draws += 1;
+  }
+
+  // Fallback to ESPN summary string (e.g., "SUN leads series 3-1-1") if events had no competitor match
+  const summaryText = String(h2hEntry.summary || '').trim();
+  if (total === 0 && summaryText) {
+    const m = summaryText.match(/(\d+)\s*-\s*(\d+)\s*-\s*(\d+)/);
+    if (m) {
+      const leadWins = parseInt(m[1], 10);
+      const trailWins = parseInt(m[2], 10);
+      const tied = parseInt(m[3], 10);
+      total = leadWins + trailWins + tied;
+      draws = tied;
+      const awayLead =
+        awayName &&
+        (summaryText.toLowerCase().includes(awayName.slice(0, 3).toLowerCase()) ||
+          summaryText.toLowerCase().includes(awayName.split(' ')[0].toLowerCase()));
+      if (awayLead) {
+        awayWins = leadWins;
+        homeWins = trailWins;
+      } else {
+        homeWins = leadWins;
+        awayWins = trailWins;
+      }
+    }
+  }
+
+  if (total === 0) return null;
+  return {
+    homeWins,
+    draws,
+    awayWins,
+    total,
+    summary: summaryText || `H2H Last ${total}: ${homeWins}W-${draws}D-${awayWins}L`,
+    // Bogey-team detector: opponent won >= 2 of last 5 H2H meetings AND leads the H2H series
+    bogeyAgainstHome: awayWins >= 2 && awayWins > homeWins,
+    bogeyAgainstAway: homeWins >= 2 && homeWins > awayWins,
+  };
+}
+
+function scanEspnNewsForSpineInjuries(newsObj, homeName = '', awayName = '') {
+  const articles = Array.isArray(newsObj?.articles) ? newsObj.articles : [];
+  if (articles.length === 0) return null;
+  const injuryRe = /\b(injur(?:y|ed)|ruled out|suspended|suspension|sidelined|misses|miss(?:es|ing)|hamstring|acl|red card|ban(?:ned)?|out for|doubtful)\b/i;
+  const homeToken = String(homeName || '').split(/\s+/).find((w) => w.length >= 4) || homeName;
+  const awayToken = String(awayName || '').split(/\s+/).find((w) => w.length >= 4) || awayName;
+  const homeRe = homeToken ? new RegExp(homeToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
+  const awayRe = awayToken ? new RegExp(awayToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
+
+  const homeAlerts = [];
+  const awayAlerts = [];
+  for (const a of articles.slice(0, 10)) {
+    const text = `${a?.headline || ''} ${a?.description || ''}`;
+    if (!injuryRe.test(text)) continue;
+    if (homeRe && homeRe.test(text)) homeAlerts.push(a.headline);
+    if (awayRe && awayRe.test(text)) awayAlerts.push(a.headline);
+  }
+  if (homeAlerts.length === 0 && awayAlerts.length === 0) return null;
+  return {
+    homeAlerts,
+    awayAlerts,
+    missingSpineCount: Math.max(homeAlerts.length, awayAlerts.length),
+    rssInjuryFlag: homeAlerts.length > 0 || awayAlerts.length > 0,
+    rssHeadline: homeAlerts[0] || awayAlerts[0] || '',
+    headline: homeAlerts[0] || awayAlerts[0] || '',
   };
 }
 
@@ -259,9 +367,15 @@ async function enrichMatchFromEspnSummary(matchItem) {
     const venueName = s.gameInfo?.venue?.fullName || '';
     const venueCity = s.gameInfo?.venue?.address?.city || '';
     const refereeName = s.gameInfo?.officials?.[0]?.displayName || '';
-    const lineupsConfirmed = Array.isArray(s.rosters)
-      ? s.rosters.some((r) => Array.isArray(r.roster) && r.roster.length >= 11)
-      : false;
+    // Strictly require real confirmed 11v11 starters (not squad lists)
+    const lineupsConfirmed =
+      Array.isArray(s.rosters) &&
+      s.rosters.length >= 2 &&
+      s.rosters.every(
+        (r) =>
+          Array.isArray(r.roster) &&
+          r.roster.filter((p) => p?.starter === true).length >= 11
+      );
 
     const [homeName = '', awayName = ''] = String(matchItem.match || '').split(/\s+vs\s+/i);
     const l5List = Array.isArray(s.lastFiveGames) ? s.lastFiveGames : [];
@@ -270,6 +384,19 @@ async function enrichMatchFromEspnSummary(matchItem) {
 
     const hStats = parseLastFiveStats(homeL5?.events, matchItem.kickoffUtc);
     const aStats = parseLastFiveStats(awayL5?.events, matchItem.kickoffUtc);
+    const h2h = parseSeasonSeriesH2H(s.seasonseries, homeName, awayName);
+    const espnSpine = scanEspnNewsForSpineInjuries(s.news, homeName, awayName);
+
+    // Pull real Over/Under total line from pickcenter/odds if scoreboard omitted it
+    let marketTotalLine = matchItem.marketTotalLine ?? null;
+    let marketOverOdd = matchItem.marketOverOdd ?? null;
+    let marketUnderOdd = matchItem.marketUnderOdd ?? null;
+    const pc = Array.isArray(s.pickcenter) && s.pickcenter.length > 0 ? s.pickcenter[0] : Array.isArray(s.odds) ? s.odds[0] : null;
+    if (!marketTotalLine && pc && Number.isFinite(Number(pc.overUnder)) && Number(pc.overUnder) > 0) {
+      marketTotalLine = Number(pc.overUnder);
+      marketOverOdd = americanToDecimal(pc.overOdds) || marketOverOdd;
+      marketUnderOdd = americanToDecimal(pc.underOdds) || marketUnderOdd;
+    }
 
     // Blend standings (60%) + last 5 games (40%) if both exist
     const blend = (st, l5) => {
@@ -281,13 +408,24 @@ async function enrichMatchFromEspnSummary(matchItem) {
       venueName: venueName || matchItem.venueName,
       venueCity: venueCity || matchItem.venueCity,
       refereeName: refereeName || matchItem.refereeName,
-      lineupsConfirmed: Boolean(lineupsConfirmed || matchItem.lineupsConfirmed),
+      lineupsConfirmed: Boolean(lineupsConfirmed),
       restHoursHome: hStats.restHours ?? matchItem.restHoursHome,
       restHoursAway: aStats.restHours ?? matchItem.restHoursAway,
       gfPerGameH: blend(matchItem.gfPerGameH, hStats.l5GfPerGame),
       gaPerGameH: blend(matchItem.gaPerGameH, hStats.l5GaPerGame),
       gfPerGameA: blend(matchItem.gfPerGameA, aStats.l5GfPerGame),
       gaPerGameA: blend(matchItem.gaPerGameA, aStats.l5GaPerGame),
+      recentFormHome: hStats.recentForm || matchItem.homeForm || '',
+      recentFormAway: aStats.recentForm || matchItem.awayForm || '',
+      recentPpgH: hStats.recentPpg ?? null,
+      recentPpgA: aStats.recentPpg ?? null,
+      recentLossesH: hStats.recentLosses ?? null,
+      recentLossesA: aStats.recentLosses ?? null,
+      h2h: h2h || matchItem.h2h || null,
+      spineStatus: espnSpine || matchItem.spineStatus || null,
+      marketTotalLine,
+      marketOverOdd,
+      marketUnderOdd,
     };
 
     summaryCache.set(cacheKey, { fetchedAt: Date.now(), data });
@@ -421,6 +559,7 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
     o1: o1 || defaultO1,
     ox: ox || defaultOx,
     o2: o2 || defaultO2,
+    hasRealOdds: Boolean(o1 && ox && o2),
     marketTotalLine,
     marketOverOdd,
     marketUnderOdd,
@@ -479,12 +618,14 @@ async function fetchEspnForDate(dateInfo, standingsMap, pinnacleMap) {
     }
   }
 
-  // Enrich active/upcoming matches with ESPN Summary (real rest hours, last-5 GF/GA, venues, lineups, referees)
+  // Enrich ALL active/upcoming matches with ESPN Summary in fast batches of 8 (real H2H, rest hours, last-5 form, lineups, injuries, O/U lines)
   const list = Array.from(byKey.values());
-  const enriched = await Promise.all(
-    list.slice(0, 12).map((item) => enrichMatchFromEspnSummary(item))
-  );
-  const combined = [...enriched, ...list.slice(12)];
+  const combined = [];
+  for (let i = 0; i < list.length; i += 8) {
+    const batch = list.slice(i, i + 8);
+    const resBatch = await Promise.all(batch.map((item) => enrichMatchFromEspnSummary(item)));
+    combined.push(...resBatch);
+  }
 
   // Attach Pinnacle sharp benchmark if The Odds API is active
   if (pinnacleMap && pinnacleMap.size > 0) {

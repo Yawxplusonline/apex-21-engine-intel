@@ -64,23 +64,35 @@ export function CashoutSection({
       const liveKelly = Number(raw.liveKelly ?? 0);
 
       // CASHOUT Institutional Quality Floor:
-      // 1) Block Fierce Local Derby 1X/X2 traps unless extreme deep value (EV >= +5% & Prob >= 88%)
+      // 0) Strictly require REAL bookmaker odds & zero H2H bogey-team dominance
+      if (m.hasRealOdds === false) return;
       const isDcMarket = normMarket === '1X' || normMarket === 'X2';
+      if (isDcMarket && m.h2hBogeyAgainstBacked) return;
+      // Block low-odds (<1.30) bets on teams that lost >= 2 of their last 5 matches (asymmetric risk guard)
+      if (isDcMarket && effectiveOdd < 1.3 && m.recentSlumpAgainstBacked) return;
+
+      // 1) Block Fierce Local Derby 1X/X2 traps unless extreme deep value (EV >= +5% & Prob >= 88%)
       if (isDcMarket && m.derbyGuard?.isDerby && !(liveEv >= 5.0 && modelProb >= 0.88)) return;
 
-      // 2) Require >= 74% Dixon-Coles win probability (blocks 67% coin flips)
+      // 2) Require real O/U calibration for derived Over 1.5 / 2H Goal plays + >= 78% prob
+      const isDerivedGoal = !isDcMarket && (raw.isEstimatedOdd || !m.hasRealO15);
+      if (isDerivedGoal && !(m.quant?.hasMarketTotalOU || m.hasRealO15)) return;
+      if (isDerivedGoal && modelProb < 0.78) return;
+
+      // 3) Require >= 74% Dixon-Coles win probability (blocks coin flips)
       if (modelProb < 0.74) return;
 
-      // 3) Require zero structural team fails (E1/E3/E4/E8/E11/E12/E13 fatigue/E18) on DC plays
+      // 4) Require zero structural team fails (E1/E3/E4/E8/E11/E12/E13 fatigue/E18/E20 H2H) on DC plays
       if (isDcMarket && (m.tipSupport?.teamFails?.length ?? 0) > 0) return;
 
-      // 4) Block razor-thin EV noise (+0.09% / 0.25% stake):
+      // 5) Block razor-thin EV noise (+0.09% / 0.25% stake):
       //    - Odds >= 1.16 must have genuine EV >= +1.50% AND Stake >= 1.0%
       //    - Short (<1.16) bankers must be ultra-high-probability (>= 88%) non-derby locks
       if (effectiveOdd >= 1.16) {
         if (liveEv < 1.5 || liveKelly < 1.0) return;
       } else {
-        if (modelProb < 0.88) return;
+        // Block extreme asymmetric @1.01–@1.05 traps (risking 1.00 to win 0.02 with negative EV)
+        if (effectiveOdd < 1.06 || modelProb < 0.88 || liveEv < -2.5) return;
       }
       const footballComPath =
         raw.footballComPath ||
@@ -128,6 +140,8 @@ export function CashoutSection({
         footballComPath,
         effectiveOdd,
         fairOdd,
+        targetOdd: Number(raw.targetOdd || fairOdd),
+        isDerivedGoal,
         modelProb,
         modelProbPct,
         liveEv,
@@ -416,6 +430,11 @@ export function CashoutSection({
                     <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
                       {item.footballComPath}
                     </p>
+                    {item.isDerivedGoal && (
+                      <p className="text-[9.5px] font-bold text-amber-300 pt-0.5">
+                        ⚠ O/U {m.marketTotalLine || '2.5'} Derived Odd — Verify ≥ @{item.targetOdd.toFixed(2)} on Football.com
+                      </p>
+                    )}
                   </div>
 
                   {/* Matched Source Decks */}

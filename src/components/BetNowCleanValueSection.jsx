@@ -57,7 +57,10 @@ export function BetNowCleanValueSection({
       const isTrapRadarClean = trapAudit.verdict === 'CLEAN VALUE';
       if (!isCleanTier && !isTrapRadarClean) continue;
 
-      // Block Fierce Local Derby 1X/X2 volatility traps & structural team-fail matches
+      // Block Fierce Local Derby 1X/X2 traps, unverified fallback odds, H2H bogey teams & structural team-fail matches
+      if (m.hasRealOdds === false) continue;
+      if (m.h2hBogeyAgainstBacked) continue;
+      if (Number(m.pickOdd) < 1.3 && m.recentSlumpAgainstBacked) continue;
       if (m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2')) continue;
       if ((m.tipSupport?.teamFails?.length ?? 0) > 0) continue;
 

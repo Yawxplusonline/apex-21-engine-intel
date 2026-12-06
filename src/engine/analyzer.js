@@ -601,6 +601,9 @@ export function buildAnalyzedSystemMatch(raw) {
     marketUnderOdd: Number.isFinite(Number(raw.marketUnderOdd)) ? Number(raw.marketUnderOdd) : null,
     ppgH,
     ppgA,
+    recentPpgH: Number.isFinite(Number(raw.recentPpgH)) ? Number(raw.recentPpgH) : null,
+    recentPpgA: Number.isFinite(Number(raw.recentPpgA)) ? Number(raw.recentPpgA) : null,
+    h2h: raw.h2h || null,
     gfPerGameH: Number.isFinite(Number(raw.gfPerGameH)) ? Number(raw.gfPerGameH) : null,
     gaPerGameH: Number.isFinite(Number(raw.gaPerGameH)) ? Number(raw.gaPerGameH) : null,
     gfPerGameA: Number.isFinite(Number(raw.gfPerGameA)) ? Number(raw.gfPerGameA) : null,
@@ -854,14 +857,31 @@ export function buildAnalyzedSystemMatch(raw) {
       ? 'PASS'
       : 'FAIL'
     : 'NEUTRAL';
+  const hasRealOdds = raw.hasRealOdds !== false;
+  const h2h = raw.h2h || null;
+  const h2hBogeyAgainstBacked = Boolean(
+    (pick === '1X' && h2h?.bogeyAgainstHome) || (pick === 'X2' && h2h?.bogeyAgainstAway)
+  );
+  const backedRecentLosses =
+    pick === 'X2'
+      ? Number.isFinite(Number(raw.recentLossesA))
+        ? Number(raw.recentLossesA)
+        : null
+      : Number.isFinite(Number(raw.recentLossesH))
+      ? Number(raw.recentLossesH)
+      : null;
+  const recentSlumpAgainstBacked = backedRecentLosses !== null && backedRecentLosses >= 2;
+  const asymmetricRiskFail =
+    !hasRealOdds ||
+    ((pick === '1X' || pick === 'X2') &&
+      pickOdd < 1.3 &&
+      modelProb < 1 / Math.max(1.01, pickOdd) + 0.015);
+
   const e13Vote = hasFatigueRisk ? 'FAIL' : restHoursH !== null || awayTravelKm !== null ? 'PASS' : 'NEUTRAL';
-  const e14Vote = sharpEdgePct !== null ? (sharpEdgePct >= 0 ? 'PASS' : 'FAIL') : 'PASS';
-  const e15Vote =
-    hasLineups
-      ? 'PASS'
-      : minsToKo !== null && minsToKo <= 45 && minsToKo > -120
-      ? 'NEUTRAL'
-      : 'PASS';
+  // Honest E14: NEVER award fake PASS when Pinnacle/sharp benchmark odds are unavailable
+  const e14Vote = sharpEdgePct !== null ? (sharpEdgePct >= 0 ? 'PASS' : 'FAIL') : 'NEUTRAL';
+  // Honest E15: NEVER award fake PASS before real 11v11 Starting XIs are confirmed
+  const e15Vote = hasLineups ? 'PASS' : 'NEUTRAL';
   const e16Vote = entropy.normalizedPct >= 98.5 ? 'FAIL' : 'PASS';
   const e17Vote = weather || raw.venueName ? (severeWeather ? 'FAIL' : 'PASS') : 'NEUTRAL';
   const e18Vote =
@@ -870,9 +890,16 @@ export function buildAnalyzedSystemMatch(raw) {
         ? 'FAIL'
         : 'PASS'
       : 'NEUTRAL';
-  const e19Vote = overround > 110 ? 'FAIL' : 'PASS';
-  const e20Vote = 'PASS';
-  const e21Vote = 'PASS';
+  const e19Vote = !hasRealOdds || overround > 110 ? 'FAIL' : 'PASS';
+  // Real E20: Head-to-Head Bogey-Team & Recent 5-Game Slump Audit (no dummy PASS!)
+  const e20Vote =
+    h2hBogeyAgainstBacked || (backedRecentLosses !== null && backedRecentLosses >= 3)
+      ? 'FAIL'
+      : h2h || backedRecentLosses !== null
+      ? 'PASS'
+      : 'NEUTRAL';
+  // Real E21: Asymmetric Risk-Reward & Real Bookmaker Odds Audit (no dummy PASS!)
+  const e21Vote = asymmetricRiskFail ? 'FAIL' : 'PASS';
 
   // Quarter-Kelly formula transparency (Signal 10)
   const bDec = Number((pickOdd - 1).toFixed(2));
@@ -927,7 +954,7 @@ export function buildAnalyzedSystemMatch(raw) {
       vote: e3Vote,
       reason: e3Vote === 'FAIL' ? `Against ${spineAffectedTeam}: confirmed spine injury/suspension alert in live RSS` : '',
       note: spineAlert
-        ? `RSS Injury/Spine Alert (${spineAffectedTeam}): "${spine.rssHeadline.slice(0, 95)}"`
+        ? `RSS Injury/Spine Alert (${spineAffectedTeam}): "${String(spine?.rssHeadline || spine?.headline || 'Live injury/suspension alert').slice(0, 95)}"`
         : hasLineups
         ? 'Confirmed starting XI spine (GK/CB/DM) verified'
         : spine
@@ -1151,21 +1178,37 @@ export function buildAnalyzedSystemMatch(raw) {
     },
     {
       id: 'E20',
-      name: `${federation.code} Business Teams`,
-      scope: 'MATCH',
-      target: 'Federation Context',
+      name: 'H2H Bogey & Last-5 Form',
+      scope: 'TEAM',
+      target: backedTeam,
       vote: e20Vote,
-      reason: '',
-      note: `${federation.name} qualification & commercial stakes`,
+      reason:
+        e20Vote === 'FAIL'
+          ? h2hBogeyAgainstBacked
+            ? `Against ${backedTeam}: H2H Bogey-Team Alert (${h2h.summary}) — opponent dominates recent matchups`
+            : `Against ${backedTeam}: Severe recent slump (${backedRecentLosses} losses in last 5 matches)`
+          : '',
+      note: h2h
+        ? `Real H2H: ${h2h.summary}${backedRecentLosses !== null ? ` · Last-5 Losses: ${backedRecentLosses}` : ''}`
+        : backedRecentLosses !== null
+        ? `Last-5 Form Losses (${backedTeam}): ${backedRecentLosses} · Awaiting H2H history`
+        : 'Awaiting live H2H & last-5 match summary',
     },
     {
       id: 'E21',
-      name: `${federation.code} Play Patterns`,
+      name: 'Asymmetric Risk & Real Odds',
       scope: 'MATCH',
-      target: 'Federation DNA',
+      target: 'Risk-Reward Floor',
       vote: e21Vote,
-      reason: '',
-      note: federation.style,
+      reason:
+        e21Vote === 'FAIL'
+          ? !hasRealOdds
+            ? 'Against Match Price: No verified live bookmaker odds (fallback estimate blocked)'
+            : `Against Match Price: Asymmetric short-odd downside (@${pickOdd.toFixed(2)} needs ≥${((1 / pickOdd + 0.015) * 100).toFixed(1)}% true prob, model has ${modelProbPct}%)`
+          : '',
+      note: !hasRealOdds
+        ? 'Unverified fallback odds — blocked from CASHOUT execution'
+        : `Real bookmaker odds · Break-even ${((1 / pickOdd) * 100).toFixed(1)}% vs Conservative Model ${modelProbPct}%`,
     },
   ];
 
@@ -1449,6 +1492,13 @@ export function buildAnalyzedSystemMatch(raw) {
     ox2,
     o15,
     hasRealO15,
+    hasRealOdds,
+    h2h,
+    h2hBogeyAgainstBacked,
+    backedRecentLosses,
+    recentSlumpAgainstBacked,
+    recentFormHome: raw.recentFormHome || raw.homeForm || '',
+    recentFormAway: raw.recentFormAway || raw.awayForm || '',
     overround,
     vigFreePickProb,
     entropy,

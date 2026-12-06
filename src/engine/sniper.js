@@ -43,6 +43,8 @@ export function buildUnifiedSniperTips({
     const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
     const probation = evaluateProbationRequalification(m, probationMap);
     const blockedByProbation = probation.onProbation && !probation.cleared;
+    const isNoRealOdds = m.hasRealOdds === false;
+    const isH2hBogey = Boolean(m.h2hBogeyAgainstBacked);
     const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
     const isDerbyTrap = Boolean(m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2'));
     const isRlmOrCrashed = Boolean(m.steamForensics?.isCrashedBottom) || Number(m.steamPct ?? 0) < -2.5;
@@ -50,6 +52,10 @@ export function buildUnifiedSniperTips({
 
     const matchGuardReason = blockedByProbation
       ? `PROBATION (${probation.gatesPassed}/${probation.gatesTotal} GATES)`
+      : isNoRealOdds
+      ? 'NO LIVE BOOKIE ODDS'
+      : isH2hBogey
+      ? 'H2H BOGEY GUARD'
       : isDerbyTrap
       ? `DERBY GUARD (${m.derbyGuard.name})`
       : isCupOrTrap
@@ -351,19 +357,23 @@ export function buildBetNowOver15Tips({
     const liveEv = computeExpectedValue(modelProb, effectiveOdd);
     const evBand = classifyEvBand(liveEv);
 
-    const guardReason = isCupOrTrap
-      ? 'CUP / TRAP GUARD'
-      : severeWeather
-      ? 'WEATHER / ALTITUDE GUARD'
-      : lowBlockRisk
-      ? 'LOW-BLOCK VISITOR GUARD'
-      : isHighJuice
-      ? 'HIGH JUICE >108.5%'
-      : isCrashed
-      ? 'CRASHED BOTTOM GUARD'
-      : effectiveOdd < 1.18
-      ? `ODD < 1.18 FLOOR (@${effectiveOdd.toFixed(2)})`
-      : null;
+    const hasCalibratedGoalMarket = Boolean(m.hasRealO15 || m.quant?.hasMarketTotalOU);
+    const guardReason =
+      m.hasRealOdds === false || !hasCalibratedGoalMarket
+        ? 'NO REAL O/U LINE'
+        : isCupOrTrap
+        ? 'CUP / TRAP GUARD'
+        : severeWeather
+        ? 'WEATHER / ALTITUDE GUARD'
+        : lowBlockRisk
+        ? 'LOW-BLOCK VISITOR GUARD'
+        : isHighJuice
+        ? 'HIGH JUICE >108.5%'
+        : isCrashed
+        ? 'CRASHED BOTTOM GUARD'
+        : effectiveOdd < 1.18
+        ? `ODD < 1.18 FLOOR (@${effectiveOdd.toFixed(2)})`
+        : null;
 
     const meetsModelGate = modelProb >= 0.74 && Number(m.quant.totalXg || 0) >= 2.4;
     const rawQk = !guardReason && meetsModelGate ? computeQuarterKellyStake(modelProb, effectiveOdd, 1.18) : 0;
@@ -397,6 +407,8 @@ export function buildBetNowOver15Tips({
       isToday,
       marketLabel: 'Over 1.5 Goals',
       footballComPath: 'Football.com → Goals → Over/Under → Over 1.5',
+      isEstimatedOdd: !m.hasRealO15,
+      hasMarketTotalOU: Boolean(m.quant?.hasMarketTotalOU),
       effectiveOdd,
       fairOdd,
       targetOdd,
@@ -518,19 +530,23 @@ export function buildBetNowSecondHalfGoalTips({
     const liveEv = computeExpectedValue(modelProb, effectiveOdd);
     const evBand = classifyEvBand(liveEv);
 
-    const guardReason = isCupOrTrap
-      ? 'CUP / TRAP GUARD'
-      : severeWeather
-      ? 'WEATHER / ALTITUDE GUARD'
-      : lowBlockRisk
-      ? 'LOW-BLOCK 0–0 TRAP GUARD'
-      : isHighJuice
-      ? 'HIGH JUICE >108.5%'
-      : isCrashed
-      ? 'CRASHED BOTTOM GUARD'
-      : effectiveOdd < 1.18
-      ? `ODD < 1.18 FLOOR (@${effectiveOdd.toFixed(2)})`
-      : null;
+    const hasCalibratedGoalMarket = Boolean(m.hasRealO15 || m.quant?.hasMarketTotalOU);
+    const guardReason =
+      m.hasRealOdds === false || !hasCalibratedGoalMarket
+        ? 'NO REAL O/U LINE'
+        : isCupOrTrap
+        ? 'CUP / TRAP GUARD'
+        : severeWeather
+        ? 'WEATHER / ALTITUDE GUARD'
+        : lowBlockRisk
+        ? 'LOW-BLOCK 0–0 TRAP GUARD'
+        : isHighJuice
+        ? 'HIGH JUICE >108.5%'
+        : isCrashed
+        ? 'CRASHED BOTTOM GUARD'
+        : effectiveOdd < 1.18
+        ? `ODD < 1.18 FLOOR (@${effectiveOdd.toFixed(2)})`
+        : null;
 
     const meetsModelGate = modelProb >= 0.76 && lambda2H >= 1.43;
     const rawQk = !guardReason && meetsModelGate ? computeQuarterKellyStake(modelProb, effectiveOdd, 1.18) : 0;
@@ -566,6 +582,8 @@ export function buildBetNowSecondHalfGoalTips({
       hasAnchorClub,
       marketLabel: isHalftimeZeroZero ? '⚡ LIVE 2nd Half Over 0.5' : '2nd Half — Over 0.5 Goals',
       footballComPath: 'Football.com → Halves → 2nd Half Over/Under → Over 0.5',
+      isEstimatedOdd: true,
+      hasMarketTotalOU: Boolean(m.quant?.hasMarketTotalOU),
       effectiveOdd,
       fairOdd,
       targetOdd,
@@ -664,6 +682,9 @@ export function buildOddsBandBetNowDecks({
     const isAwayPick = m.pick === 'X2';
     const isRlmBlocked = isAwayPick ? steamPct < -1.0 : steamPct < -2.5;
     const isDerbyTrap = Boolean(m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2'));
+    const isNoRealOdds = m.hasRealOdds === false;
+    const isH2hBogey = Boolean(m.h2hBogeyAgainstBacked);
+    const isShortSlump = odd < 1.3 && Boolean(m.recentSlumpAgainstBacked);
 
     const isPriorityMarket =
       m.pick === '1X' || (m.league === 'denmark2' && m.pick === 'Over 1.5 Goals');
@@ -675,6 +696,9 @@ export function buildOddsBandBetNowDecks({
 
     const universalBlocked =
       blockedByProbation ||
+      isNoRealOdds ||
+      isH2hBogey ||
+      isShortSlump ||
       teamFailsCount > 0 ||
       isDerbyTrap ||
       isCupOrTrap ||
@@ -907,9 +931,15 @@ export function buildTieredEvBandDecks({
     const isAwayPick = m.pick === 'X2';
     const isRlmBlocked = isAwayPick ? steamPct < -1.0 : steamPct < -2.5;
     const isDerbyTrap = Boolean(m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2'));
+    const isNoRealOdds = m.hasRealOdds === false;
+    const isH2hBogey = Boolean(m.h2hBogeyAgainstBacked);
+    const isShortSlump = odd < 1.3 && Boolean(m.recentSlumpAgainstBacked);
 
     const universalBlocked =
       blockedByProbation ||
+      isNoRealOdds ||
+      isH2hBogey ||
+      isShortSlump ||
       teamFailsCount > 0 ||
       isDerbyTrap ||
       isCupOrTrap ||
@@ -1213,7 +1243,7 @@ export function buildLegsSlipsDecks({
     const isDerbyTrap = Boolean(m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2'));
     const isCrashed = Boolean(m.steamForensics?.isCrashedBottom);
     const isHighJuice = Number(m.overround ?? 105) > 108.5;
-    if (isCupOrTrap || isDerbyTrap || isCrashed || isHighJuice) continue;
+    if (m.hasRealOdds === false || m.h2hBogeyAgainstBacked || isCupOrTrap || isDerbyTrap || isCrashed || isHighJuice) continue;
 
     const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
     const steamPct = Number(m.steamPct ?? 0);

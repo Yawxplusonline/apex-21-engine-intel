@@ -219,6 +219,9 @@ export function computeDixonColesModel({
   marketUnderOdd = null,
   ppgH = 1.6,
   ppgA = 1.25,
+  recentPpgH = null,
+  recentPpgA = null,
+  h2h = null,
   gfPerGameH = null,
   gaPerGameH = null,
   gfPerGameA = null,
@@ -258,7 +261,8 @@ export function computeDixonColesModel({
     secondHalfGoal: Number(Math.max(1.06, (1 / mktProb2HGoal) * 0.955).toFixed(2)),
   };
 
-  // 2. Fundamental Alpha Signal (Observed GF/GA Net + Total Goals Rate + PPG Form Gap vs Market Baseline)
+  // 2. Conservative Anti-Double-Counting Alpha (Market odds ALREADY price season PPG & table rank!)
+  // Only adjust for genuine unexpected GF/GA divergence + recent 5-game momentum delta vs season baseline + real H2H bogey teams
   let hasRealGoalRates = false;
   let alphaH = 1.0;
   let alphaA = 1.0;
@@ -273,41 +277,45 @@ export function computeDixonColesModel({
     gfPerGameA >= 0
   ) {
     hasRealGoalRates = true;
-    // Compare observed goal superiority against market baseline
     const obsNetH = (gfPerGameH - gaPerGameH) - (gfPerGameA - gaPerGameA);
     const mktNetH = mktLambdaH - mktLambdaA;
-    // Bounded fundamental alpha adjustment (±14% max on λ to avoid cross-tier cup distortions)
-    const cap = context === 'CUP_VARIANCE' ? 0.06 : 0.14;
-    const netDelta = Math.max(-cap, Math.min(cap, (obsNetH - mktNetH) * 0.09));
+    // Tight Bayesian shrinkage (±5.5% max on λ — prevents double-counting favorite strength into fake +EV)
+    const cap = context === 'CUP_VARIANCE' ? 0.03 : 0.055;
+    const netDelta = Math.max(-cap, Math.min(cap, (obsNetH - mktNetH) * 0.04));
     alphaH += netDelta;
     alphaA -= netDelta;
 
-    // Bounded Total-Goals Fundamental Alpha from real observed GF/g + GA/g vs market total expectation
+    // Conservative Total-Goals Alpha from real GF/g + GA/g vs real market O/U expectation (±7.5% max)
     const obsTotal = (gfPerGameH + gaPerGameA + gfPerGameA + gaPerGameH) / 2;
-    const totalCap = context === 'CUP_VARIANCE' ? 0.06 : 0.16;
+    const totalCap = context === 'CUP_VARIANCE' ? 0.04 : 0.075;
     const totalShift = Math.max(
       -totalCap,
-      Math.min(totalCap, ((obsTotal - marketTotalXg) / Math.max(1.6, marketTotalXg)) * 0.55)
+      Math.min(totalCap, ((obsTotal - marketTotalXg) / Math.max(1.6, marketTotalXg)) * 0.28)
     );
     totalGoalsAlpha = 1 + totalShift;
   }
 
-  // PPG Form Superiority Alpha (captures strong recent dominance like Arsenal 2.42 vs 1.67 or Newcastle 1.33 vs 0.67)
-  const safePpgH = Math.max(0.3, Math.min(3.0, Number(ppgH) || 1.5));
-  const safePpgA = Math.max(0.3, Math.min(3.0, Number(ppgA) || 1.2));
-  const ppgGap = safePpgH - safePpgA; // positive favors Home, negative favors Away
-  const ppgCap = context === 'CUP_VARIANCE' ? 0.05 : 0.13;
-  const ppgShift = Math.max(-ppgCap, Math.min(ppgCap, ppgGap * 0.095));
-  alphaH += ppgShift;
-  alphaA -= ppgShift;
+  // Real Recent 5-Game Momentum Divergence ONLY (recentPpg vs season ppg — never double-counts season PPG!)
+  if (Number.isFinite(recentPpgH) && Number.isFinite(recentPpgA)) {
+    const safePpgH = Math.max(0.3, Math.min(3.0, Number(ppgH) || 1.5));
+    const safePpgA = Math.max(0.3, Math.min(3.0, Number(ppgA) || 1.2));
+    const momentumDelta = (recentPpgH - safePpgH) - (recentPpgA - safePpgA);
+    const momCap = context === 'CUP_VARIANCE' ? 0.025 : 0.04;
+    const momShift = Math.max(-momCap, Math.min(momCap, momentumDelta * 0.035));
+    alphaH += momShift;
+    alphaA -= momShift;
+  }
 
-  let lambdaH = mktLambdaH * Math.max(0.76, Math.min(1.26, alphaH)) * totalGoalsAlpha;
-  let lambdaA = mktLambdaA * Math.max(0.76, Math.min(1.26, alphaA)) * totalGoalsAlpha;
+  let lambdaH = mktLambdaH * Math.max(0.88, Math.min(1.12, alphaH)) * totalGoalsAlpha;
+  let lambdaA = mktLambdaA * Math.max(0.88, Math.min(1.12, alphaA)) * totalGoalsAlpha;
 
-  // Elite clash home-fortress protection when both verified targets meet
-  if (bothVerified) {
-    lambdaH *= 1.05;
-    lambdaA *= 0.95;
+  // Real Head-to-Head Bogey-Team Penalty (e.g. Sunderland 3W-1D-1L vs Newcastle in last 5 H2H)
+  if (h2h?.bogeyAgainstHome) {
+    lambdaH *= 0.91;
+    lambdaA *= 1.09;
+  } else if (h2h?.bogeyAgainstAway) {
+    lambdaA *= 0.91;
+    lambdaH *= 1.09;
   }
 
   // Signal 6: Rest & Haversine Travel Fatigue Adjustments (Engine 13)

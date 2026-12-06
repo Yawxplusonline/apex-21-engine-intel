@@ -282,6 +282,11 @@ export function BetNowSecondHalfGoalSection({
                       <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
                         {item.footballComPath}
                       </p>
+                      {item.isEstimatedOdd && (
+                        <p className="text-[9.5px] font-bold text-amber-300 pt-0.5">
+                          ⚠ O/U {m.marketTotalLine || '2.5'} Derived — Verify ≥ @{item.targetOdd.toFixed(2)} on Football.com
+                        </p>
+                      )}
                     </div>
 
                     {item.tags.length > 0 && (
