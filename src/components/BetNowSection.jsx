@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Copy, ShieldCheck, Zap } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, Zap } from 'lucide-react';
 import { SNIPER_CAT_BADGE_STYLE } from '../engine/sniper.js';
 
 export function BetNowSection({
@@ -7,10 +7,8 @@ export function BetNowSection({
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
-  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('ALL');
-  const [copied, setCopied] = useState(false);
 
   const allGreen = useMemo(
     () =>
@@ -38,26 +36,6 @@ export function BetNowSection({
     () => Number(visibleGreen.reduce((acc, t) => acc + (t.liveKelly || 0), 0).toFixed(2)),
     [visibleGreen]
   );
-
-  async function handleCopySlip() {
-    if (visibleGreen.length === 0) return;
-    const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM BET NOW SLIP (${visibleGreen.length} PICKS · ${evMode === 'STRICT_5PCT' ? 'Strict +5% EV' : 'Tiered EV'})`,
-      ...visibleGreen.map(
-        (t, idx) =>
-          `${idx + 1}. [${t.isToday ? 'TODAY' : 'TMRW'} ${t.match.time}] ${t.match.match} — ${t.marketLabel} @ ${t.effectiveOdd.toFixed(2)} | EV +${t.liveEv}% | Quarter-Kelly ${t.liveKelly}% | ${t.footballComPath || t.categoryLabel}`
-      ),
-      `Total Recommended Exposure: ${totalKellyPct}% · Engine 10 Rule: Singles or max 2–3 leg slips.`,
-    ];
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopied(true);
-      onNotifyToast?.(`Copied ${visibleGreen.length} Green-Light Bet Now pick(s) to clipboard!`);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      onNotifyToast?.('Clipboard unavailable — copy directly from the Bet Now cards.');
-    }
-  }
 
   return (
     <section
@@ -141,25 +119,6 @@ export function BetNowSection({
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            onClick={handleCopySlip}
-            disabled={visibleGreen.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-black text-emerald-200 transition hover:bg-emerald-500/30 disabled:opacity-40 cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <ClipboardCheck className="h-3.5 w-3.5 text-emerald-300" />
-                Slip Copied
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Copy Bet Slip
-              </>
-            )}
-          </button>
         </div>
       </div>
 

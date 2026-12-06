@@ -4,8 +4,6 @@ import {
   Bell,
   BellRing,
   CheckCircle2,
-  ClipboardCheck,
-  Copy,
   Lock,
   Radio,
   Volume2,
@@ -48,7 +46,6 @@ export function SmartCashSection({
 }) {
   const [viewMode, setViewMode] = useState('CONFIRMED');
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [copied, setCopied] = useState(false);
   const [notifPermission, setNotifPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
@@ -179,25 +176,6 @@ export function SmartCashSection({
     }
   }
 
-  async function handleCopySmartCashSlip() {
-    if (confirmedGames.length === 0) return;
-    const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM SMART CASH 4/4 SLIP (${confirmedGames.length} CONFIRMED)`,
-      ...confirmedGames.map(
-        (g, i) =>
-          `${i + 1}. [${g.isToday ? 'TODAY' : 'TMRW'} ${g.match.time}] ${g.match.match} — ${g.match.pick} @ ${g.effLiveOdd.toFixed(2)} (−${g.sc.effDropPct}% in ${g.effDropMins}m · Market Lock) | Stake ${g.smartKelly}% | ${g.footballComPath}`
-      ),
-    ];
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopied(true);
-      onNotifyToast?.(`Copied ${confirmedGames.length} Smart Cash 4/4 game(s) to clipboard!`);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // ignore clipboard restriction
-    }
-  }
-
   const displayList = viewMode === 'CONFIRMED' ? confirmedGames : trackedGames;
 
   return (
@@ -266,17 +244,6 @@ export function SmartCashSection({
                 <Bell className="h-3.5 w-3.5" />
               )}
               {notifPermission === 'granted' ? 'Push Alerts ON' : 'Enable Push Alerts'}
-            </button>
-          )}
-
-          {confirmedGames.length > 0 && (
-            <button
-              type="button"
-              onClick={handleCopySmartCashSlip}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-black text-emerald-200 hover:bg-emerald-500/30 cursor-pointer"
-            >
-              {copied ? <ClipboardCheck className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied' : 'Copy Slip'}
             </button>
           )}
         </div>

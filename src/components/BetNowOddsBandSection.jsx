@@ -2,8 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  ClipboardCheck,
-  Copy,
   Eye,
   ShieldAlert,
   ShieldCheck,
@@ -86,11 +84,9 @@ export function BetNowOddsBandSection({
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
-  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('ALL');
   const [showWatchlist, setShowWatchlist] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const t = THEME_MAP[theme] || THEME_MAP.emerald;
   const allQualified = deck.qualified || [];
@@ -116,26 +112,6 @@ export function BetNowOddsBandSection({
     () => Number(visibleQualified.reduce((acc, x) => acc + (x.liveKelly || 0), 0).toFixed(2)),
     [visibleQualified]
   );
-
-  async function handleCopySlip() {
-    if (visibleQualified.length === 0) return;
-    const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM ${bandTitle.toUpperCase()} (${oddsRangeLabel}) SLIP (${visibleQualified.length} PICKS)`,
-      ...visibleQualified.map(
-        (x, idx) =>
-          `${idx + 1}. [${x.isToday ? 'TODAY' : 'TMRW'} ${x.match.time}] ${x.match.match} — ${x.marketLabel} @ ${x.effectiveOdd.toFixed(2)} | Model ${x.modelProbPct}% | EV ${x.liveEv >= 0 ? '+' : ''}${x.liveEv}% | Stake ${x.liveKelly}% | ${x.footballComPath}`
-      ),
-      `Total Exposure: ${totalKellyPct}% · 0 Team Fails · Lost-Team Serious Analysis Shield Active.`,
-    ];
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopied(true);
-      onNotifyToast?.(`Copied ${visibleQualified.length} ${bandTitle} pick(s) to clipboard!`);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      onNotifyToast?.('Clipboard unavailable — copy directly from the cards.');
-    }
-  }
 
   return (
     <section
@@ -242,25 +218,6 @@ export function BetNowOddsBandSection({
               {showWatchlist ? 'Hide Watchlist' : `Watchlist (${visibleWatchlist.length})`}
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={handleCopySlip}
-            disabled={visibleQualified.length === 0}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black shadow-lg transition disabled:opacity-40 cursor-pointer ${t.activeBtn}`}
-          >
-            {copied ? (
-              <>
-                <ClipboardCheck className="h-3.5 w-3.5" />
-                Copied!
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Copy Slip
-              </>
-            )}
-          </button>
         </div>
       </div>
 

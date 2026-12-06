@@ -1,9 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  ClipboardCheck,
-  Copy,
   ShieldCheck,
   Ticket,
 } from 'lucide-react';
@@ -81,10 +79,7 @@ export function LegsSlipsSection({
   over15Deck = null,
   secondHalfGoalDeck = null,
   onInspect,
-  onNotifyToast,
 }) {
-  const [copiedKey, setCopiedKey] = useState(null);
-
   const decks = useMemo(
     () =>
       buildLegsSlipsDecks({
@@ -96,26 +91,6 @@ export function LegsSlipsSection({
       }),
     [todayMatches, nowMs, probationMap, over15Deck, secondHalfGoalDeck]
   );
-
-  async function handleCopySlip(cfg, slip) {
-    if (!slip || slip.legs.length === 0) return;
-    const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM DAILY ${cfg.title.toUpperCase()} SLIP (${slip.legs.length}/${slip.targetLegs} LEGS · TODAY ONLY · Combined @${slip.combinedOdd.toFixed(2)})`,
-      ...slip.legs.map(
-        (leg, i) =>
-          `${i + 1}. [TODAY ${leg.match.time}] ${leg.match.match} — ${leg.marketLabel} @ ${leg.effectiveOdd.toFixed(2)} | Model ${leg.modelProbPct}% | EV ${leg.liveEv >= 0 ? '+' : ''}${leg.liveEv}% | ${leg.footballComPath}`
-      ),
-      `Combined Odds: @${slip.combinedOdd.toFixed(2)} | Combined Model Win Prob: ${slip.combinedProbPct}% | Combined EV: ${slip.combinedEvPct >= 0 ? '+' : ''}${slip.combinedEvPct}% | Stake Cap: ${slip.recommendedStakePct}%`,
-    ];
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopiedKey(cfg.key);
-      onNotifyToast?.(`Copied Football.com ${cfg.title} Slip (@${slip.combinedOdd.toFixed(2)}) to clipboard!`);
-      setTimeout(() => setCopiedKey(null), 2500);
-    } catch {
-      onNotifyToast?.(`Clipboard unavailable — copy legs directly from ${cfg.title}.`);
-    }
-  }
 
   return (
     <section
@@ -169,7 +144,6 @@ export function LegsSlipsSection({
       <div className="space-y-5">
         {SLIP_CONFIGS.map((cfg) => {
           const slip = decks[cfg.key];
-          const isCopied = copiedKey === cfg.key;
 
           return (
             <section
@@ -212,25 +186,6 @@ export function LegsSlipsSection({
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-400">{cfg.subtitle}</p>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleCopySlip(cfg, slip)}
-                  disabled={slip.legs.length === 0}
-                  className={`inline-flex items-center gap-1.5 self-start rounded-xl px-3.5 py-2 text-xs font-black shadow-lg transition disabled:opacity-40 cursor-pointer shrink-0 ${cfg.btn}`}
-                >
-                  {isCopied ? (
-                    <>
-                      <ClipboardCheck className="h-3.5 w-3.5" />
-                      Copied {cfg.title}!
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy {cfg.title} Slip
-                    </>
-                  )}
-                </button>
               </div>
 
               {/* Honest High-Variance / Partial Fill Notice */}

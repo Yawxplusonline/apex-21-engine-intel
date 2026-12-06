@@ -2,8 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  ClipboardCheck,
-  Copy,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
@@ -20,10 +18,8 @@ export function BetNowCleanValueSection({
   nowMs = Date.now(),
   probationMap = null,
   onInspect,
-  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('ALL');
-  const [copied, setCopied] = useState(false);
 
   // Pulls ALL active Today & Tomorrow fixtures that qualify as Clean Value Tips:
   // 1) Matches passing the "Clean Value Tips Only" tier gate (TOP PICK or LEAN, i.e. tier !== 'MARKET ALERT')
@@ -136,26 +132,6 @@ export function BetNowCleanValueSection({
     [visibleTips]
   );
 
-  async function handleCopySlip() {
-    if (visibleTips.length === 0) return;
-    const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM BET NOW CLEAN VALUE SLIP (${visibleTips.length} PICKS)`,
-      ...visibleTips.map(
-        (t, idx) =>
-          `${idx + 1}. [${t.isToday ? 'TODAY' : 'TMRW'} ${t.match.time}] ${t.match.match} — ${t.match.pick} @ ${t.effectiveOdd.toFixed(2)} | ${t.match.tier} | Model ${t.modelProbPct}% | EV ${t.liveEv >= 0 ? '+' : ''}${t.liveEv}% | Stake ${t.liveKelly}% | ${t.footballComPath}`
-      ),
-      `Total Recommended Exposure: ${totalKellyPct}% · Clean Value Tips Only (No Market Alerts / Zero Traps).`,
-    ];
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopied(true);
-      onNotifyToast?.(`Copied ${visibleTips.length} Bet Now Clean Value pick(s) to clipboard!`);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      onNotifyToast?.('Clipboard unavailable — copy directly from the Bet Now Clean Value cards.');
-    }
-  }
-
   return (
     <section
       id="bet-now-clean-value-section"
@@ -217,25 +193,6 @@ export function BetNowCleanValueSection({
               Tomorrow ({tomorrowCount})
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handleCopySlip}
-            disabled={visibleTips.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-lime-400 px-3.5 py-1.5 text-xs font-black text-slate-950 shadow-lg shadow-lime-500/20 transition hover:bg-lime-300 disabled:opacity-40 cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <ClipboardCheck className="h-3.5 w-3.5" />
-                Copied!
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Copy Clean Value Slip
-              </>
-            )}
-          </button>
         </div>
       </div>
 

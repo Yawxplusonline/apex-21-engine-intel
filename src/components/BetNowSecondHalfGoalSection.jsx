@@ -1,16 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Clock, Copy, Eye, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Clock, Eye, ShieldCheck } from 'lucide-react';
 
 export function BetNowSecondHalfGoalSection({
   deck = { qualified: [], watchlist: [], totalScanned: 0 },
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
-  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('ALL');
   const [showWatchlist, setShowWatchlist] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const allQualified = deck.qualified || [];
   const allWatchlist = deck.watchlist || [];
@@ -34,26 +32,6 @@ export function BetNowSecondHalfGoalSection({
     () => Number(visibleQualified.reduce((acc, t) => acc + (t.liveKelly || 0), 0).toFixed(2)),
     [visibleQualified]
   );
-
-  async function handleCopySlip() {
-    if (visibleQualified.length === 0) return;
-    const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM BET NOW 2H GOAL SLIP (${visibleQualified.length} PICKS · ${evMode === 'STRICT_5PCT' ? 'Strict +5% EV' : 'Tiered EV'})`,
-      ...visibleQualified.map(
-        (t, idx) =>
-          `${idx + 1}. [${t.isToday ? 'TODAY' : 'TMRW'} ${t.match.time}] ${t.match.match} — 2nd Half Over 0.5 Goals @ ${t.effectiveOdd.toFixed(2)} | Model ${t.modelProbPct}% (λ_2H ${t.lambda2H}) | EV +${t.liveEv}% | Quarter-Kelly ${t.liveKelly}% | ${t.footballComPath}`
-      ),
-      `Total Recommended Exposure: ${totalKellyPct}% · Floor ≥ @1.18 · Half-Split Poisson +EV Verified.`,
-    ];
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopied(true);
-      onNotifyToast?.(`Copied ${visibleQualified.length} Bet Now 2H Goal pick(s) to clipboard!`);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      onNotifyToast?.('Clipboard unavailable — copy directly from the Bet Now 2H Goal cards.');
-    }
-  }
 
   return (
     <section
@@ -164,25 +142,6 @@ export function BetNowSecondHalfGoalSection({
               {showWatchlist ? 'Hide Watchlist' : `Watchlist (${visibleWatchlist.length})`}
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={handleCopySlip}
-            disabled={visibleQualified.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-400 px-3.5 py-1.5 text-xs font-black text-slate-950 shadow-lg shadow-violet-500/20 transition hover:bg-violet-300 disabled:opacity-40 cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <ClipboardCheck className="h-3.5 w-3.5" />
-                Copied Slip!
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Copy 2H Goal Slip
-              </>
-            )}
-          </button>
         </div>
       </div>
 

@@ -1,16 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Copy, Eye, Flame, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Eye, Flame, ShieldCheck } from 'lucide-react';
 
 export function BetNowOver15Section({
   deck = { qualified: [], watchlist: [], totalScanned: 0 },
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
-  onNotifyToast,
 }) {
   const [dayScope, setDayScope] = useState('ALL');
   const [showWatchlist, setShowWatchlist] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const allQualified = deck.qualified || [];
   const allWatchlist = deck.watchlist || [];
@@ -34,26 +32,6 @@ export function BetNowOver15Section({
     () => Number(visibleQualified.reduce((acc, t) => acc + (t.liveKelly || 0), 0).toFixed(2)),
     [visibleQualified]
   );
-
-  async function handleCopySlip() {
-    if (visibleQualified.length === 0) return;
-    const lines = [
-      `APEX 21-ENGINE INTEL — FOOTBALL.COM BET NOW OVER 1.5 SLIP (${visibleQualified.length} PICKS · ${evMode === 'STRICT_5PCT' ? 'Strict +5% EV' : 'Tiered EV'})`,
-      ...visibleQualified.map(
-        (t, idx) =>
-          `${idx + 1}. [${t.isToday ? 'TODAY' : 'TMRW'} ${t.match.time}] ${t.match.match} — Over 1.5 Goals @ ${t.effectiveOdd.toFixed(2)} | Model ${t.modelProbPct}% (xG ${t.combinedXg}) | EV +${t.liveEv}% | Quarter-Kelly ${t.liveKelly}% | ${t.footballComPath}`
-      ),
-      `Total Recommended Exposure: ${totalKellyPct}% · Floor ≥ @1.18 · Zero Low-Block / Cup / Weather Traps.`,
-    ];
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopied(true);
-      onNotifyToast?.(`Copied ${visibleQualified.length} Bet Now Over 1.5 pick(s) to clipboard!`);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      onNotifyToast?.('Clipboard unavailable — copy directly from the Bet Now Over 1.5 cards.');
-    }
-  }
 
   return (
     <section
@@ -164,25 +142,6 @@ export function BetNowOver15Section({
               {showWatchlist ? 'Hide Watchlist' : `Watchlist (${visibleWatchlist.length})`}
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={handleCopySlip}
-            disabled={visibleQualified.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-1.5 text-xs font-black text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-300 disabled:opacity-40 cursor-pointer"
-          >
-            {copied ? (
-              <>
-                <ClipboardCheck className="h-3.5 w-3.5" />
-                Copied Slip!
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Copy O1.5 Slip
-              </>
-            )}
-          </button>
         </div>
       </div>
 
