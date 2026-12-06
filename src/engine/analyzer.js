@@ -575,6 +575,9 @@ export function buildAnalyzedSystemMatch(raw) {
   const ox2 = safeOdd(raw.ox2, calcX2);
   const hasRealO15 =
     Number.isFinite(Number(raw.o15)) && Number(raw.o15) > 1.005 && raw.hasRealO15 !== false;
+  const o2h = Number.isFinite(Number(raw.o2h)) && Number(raw.o2h) > 1.005 ? Number(Number(raw.o2h).toFixed(2)) : null;
+  const hasReal2H = Boolean(o2h !== null && raw.hasReal2H !== false);
+  const isFootballComExact = Boolean(raw.isFootballComExact);
 
   const parts = String(raw.match || 'Home vs Away').split(/\s+vs\s+/i);
   const homeTeam = (parts[0] || 'Home').trim();
@@ -1492,6 +1495,10 @@ export function buildAnalyzedSystemMatch(raw) {
     ox2,
     o15,
     hasRealO15,
+    o2h,
+    hasReal2H,
+    isFootballComExact,
+    footballComGameId: raw.footballComGameId || null,
     hasRealOdds,
     h2h,
     h2hBogeyAgainstBacked,

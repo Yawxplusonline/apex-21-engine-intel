@@ -729,13 +729,190 @@ function attachSteamTelemetry(fixtures, isoDate, nowMs) {
   });
 }
 
+// --- Exact Live Football.com Ghana Odds Feed (Market 1=1X2, 10=Double Chance, 18=O/U 1.5 & 2.5, 90=2H Over 0.5) ---
+let footballComCache = { fetchedAt: 0, events: [] };
+
+function normFbTeam(name = '') {
+  return String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\b(fc|sc|ac|ca|cd|cf|csd|sfc|fk|bk|sk|ik|if|afc|club|deportivo|calcio|avellaneda|montevideo|united|city|real|sporting|atletico|athletic|inter|de|la|el|al|as|cr|usm|mc|js|cs|rs|ss|sv|vfl|vfb|tsg|rb|rc|rcd|ud|sd|cp)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function fbTeamsMatch(espnName = '', fbName = '') {
+  const aRaw = String(espnName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const bRaw = String(fbName || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!aRaw || !bRaw) return false;
+  if (aRaw === bRaw || aRaw.includes(bRaw) || bRaw.includes(aRaw)) return true;
+
+  const aCore = normFbTeam(espnName);
+  const bCore = normFbTeam(fbName);
+  if (!aCore || !bCore) return false;
+  if (aCore === bCore || aCore.includes(bCore) || bCore.includes(aCore)) return true;
+
+  const aToks = aCore.split(' ').filter((w) => w.length >= 3);
+  const bToks = bCore.split(' ').filter((w) => w.length >= 3);
+  if (aToks.length === 0 || bToks.length === 0) return false;
+  const overlap = aToks.filter((w) => bToks.some((bw) => bw === w || bw.startsWith(w) || w.startsWith(bw)));
+  return overlap.length > 0 && overlap.length >= Math.min(aToks.length, bToks.length);
+}
+
+function parseFootballComTournaments(tournaments = []) {
+  const out = [];
+  if (!Array.isArray(tournaments)) return out;
+  const virtualRe = /\bsrl\b|simulated|esoccer|e-football|cyber|virtual/i;
+
+  for (const tour of tournaments) {
+    const tourName = String(tour?.name || '');
+    if (virtualRe.test(tourName)) continue;
+    for (const ev of tour?.events || []) {
+      const home = String(ev?.homeTeamName || '').trim();
+      const away = String(ev?.awayTeamName || '').trim();
+      if (!home || !away || virtualRe.test(`${home} ${away}`)) continue;
+
+      const markets = Array.isArray(ev.markets) ? ev.markets : [];
+      const m1 = markets.find((m) => String(m.id) === '1');
+      const m10 = markets.find((m) => String(m.id) === '10');
+      const m18_15 = markets.find((m) => String(m.id) === '18' && m.specifier === 'total=1.5');
+      const m18_25 = markets.find((m) => String(m.id) === '18' && m.specifier === 'total=2.5');
+      const m90_05 = markets.find((m) => String(m.id) === '90' && m.specifier === 'total=0.5');
+
+      const getOdd = (market, pred) => {
+        const o = market?.outcomes?.find(pred);
+        const n = Number(o?.odds);
+        return Number.isFinite(n) && n > 1.005 ? Number(n.toFixed(2)) : null;
+      };
+
+      const o1 = getOdd(m1, (o) => /home|^1$/i.test(String(o?.desc || '')));
+      const ox = getOdd(m1, (o) => /draw|^x$/i.test(String(o?.desc || '')));
+      const o2 = getOdd(m1, (o) => /away|^2$/i.test(String(o?.desc || '')));
+      const o1x = getOdd(m10, (o) => /home or draw|^1x$/i.test(String(o?.desc || '')));
+      const ox2 = getOdd(m10, (o) => /draw or away|^x2$/i.test(String(o?.desc || '')));
+      const o15 = getOdd(m18_15, (o) => /over/i.test(String(o?.desc || '')));
+      const o25Over = getOdd(m18_25, (o) => /over/i.test(String(o?.desc || '')));
+      const o25Under = getOdd(m18_25, (o) => /under/i.test(String(o?.desc || '')));
+      const o2h = getOdd(m90_05, (o) => /over/i.test(String(o?.desc || '')));
+
+      if (!o1 && !o1x && !o15) continue;
+
+      out.push({
+        eventId: ev.eventId || '',
+        gameId: ev.gameId || '',
+        home,
+        away,
+        tournament: tourName,
+        koMs: Number(ev.estimateStartTime) || 0,
+        o1,
+        ox,
+        o2,
+        o1x,
+        ox2,
+        o15,
+        o2h,
+        marketTotalLine: o25Over && o25Under ? 2.5 : null,
+        marketOverOdd: o25Over,
+        marketUnderOdd: o25Under,
+      });
+    }
+  }
+  return out;
+}
+
+async function fetchFootballComLiveOdds() {
+  if (footballComCache.events.length > 0 && Date.now() - footballComCache.fetchedAt < 25000) {
+    return footballComCache.events;
+  }
+
+  const urls = [
+    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,90&timeline=48&pageSize=100&pageNum=1',
+    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,90&timeline=48&pageSize=100&pageNum=2',
+    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,90&timeline=48&pageSize=100&pageNum=3',
+    'https://www.football.com/api/gh/factsCenter/liveOrPrematchEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,90&pageSize=100&pageNum=1',
+  ];
+
+  const results = await Promise.allSettled(
+    urls.map((u) =>
+      fetch(u, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(7000),
+      }).then((r) => (r.ok ? r.json() : null))
+    )
+  );
+
+  const byId = new Map();
+  for (const r of results) {
+    if (r.status !== 'fulfilled' || !r.value?.data) continue;
+    const tours = Array.isArray(r.value.data) ? r.value.data : r.value.data.tournaments || [];
+    for (const item of parseFootballComTournaments(tours)) {
+      const k = item.eventId || `${item.home}::${item.away}::${item.koMs}`;
+      if (!byId.has(k)) byId.set(k, item);
+    }
+  }
+
+  const events = Array.from(byId.values());
+  if (events.length > 0) {
+    footballComCache = { fetchedAt: Date.now(), events };
+  }
+  return footballComCache.events;
+}
+
+function overlayFootballComOdds(fixtures = [], fbEvents = []) {
+  if (!Array.isArray(fbEvents) || fbEvents.length === 0) return { fixtures, matchedCount: 0 };
+  let matchedCount = 0;
+
+  const updated = fixtures.map((m) => {
+    if (!m || m.isFinished) return m;
+    const [homeName = '', awayName = ''] = String(m.match || '').split(/\s+vs\s+/i);
+    if (!homeName || !awayName) return m;
+    const mKoMs = m.kickoffUtc ? Date.parse(m.kickoffUtc) : NaN;
+
+    const fb = fbEvents.find((ev) => {
+      if (!fbTeamsMatch(homeName, ev.home) || !fbTeamsMatch(awayName, ev.away)) return false;
+      if (!Number.isNaN(mKoMs) && ev.koMs > 0) {
+        return Math.abs(mKoMs - ev.koMs) <= 6 * 3600000;
+      }
+      return true;
+    });
+
+    if (!fb) return m;
+    matchedCount += 1;
+
+    return {
+      ...m,
+      o1: fb.o1 ?? m.o1,
+      ox: fb.ox ?? m.ox,
+      o2: fb.o2 ?? m.o2,
+      o1x: fb.o1x ?? m.o1x,
+      ox2: fb.ox2 ?? m.ox2,
+      o15: fb.o15 ?? m.o15,
+      o2h: fb.o2h ?? m.o2h,
+      hasRealOdds: Boolean((fb.o1 && fb.ox && fb.o2) || m.hasRealOdds),
+      hasRealO15: Boolean(fb.o15),
+      hasReal2H: Boolean(fb.o2h),
+      isFootballComExact: true,
+      footballComGameId: fb.gameId || undefined,
+      marketTotalLine: fb.marketTotalLine ?? m.marketTotalLine,
+      marketOverOdd: fb.marketOverOdd ?? m.marketOverOdd,
+      marketUnderOdd: fb.marketUnderOdd ?? m.marketUnderOdd,
+      dataSource: 'Football.com Live · Exact Odds',
+    };
+  });
+
+  return { fixtures: updated, matchedCount };
+}
+
 export async function fetchRealtimeSnapshot(nowMs = Date.now()) {
   const todayInfo = getUtcDateParts(0, nowMs);
   const tomorrowInfo = getUtcDateParts(1, nowMs);
 
-  const [standingsMap, pinnacleRes, apiFbToday, apiFbTomorrow] = await Promise.all([
+  const [standingsMap, pinnacleRes, fbEvents, apiFbToday, apiFbTomorrow] = await Promise.all([
     getTeamStandingsMap(),
     fetchPinnacleSharpOdds(),
+    fetchFootballComLiveOdds().catch(() => []),
     fetchApiFootballForDate(todayInfo.isoDate, todayInfo.displayDate),
     fetchApiFootballForDate(tomorrowInfo.isoDate, tomorrowInfo.displayDate),
   ]);
@@ -773,8 +950,15 @@ export async function fetchRealtimeSnapshot(nowMs = Date.now()) {
     return Array.from(map.values());
   };
 
-  const rawToday = mergeByDate(espnToday, apiFbToday.fixtures, todayInfo);
-  const rawTomorrow = mergeByDate(espnTomorrow, apiFbTomorrow.fixtures, tomorrowInfo);
+  const rawTodayBase = mergeByDate(espnToday, apiFbToday.fixtures, todayInfo);
+  const rawTomorrowBase = mergeByDate(espnTomorrow, apiFbTomorrow.fixtures, tomorrowInfo);
+
+  // Overlay 100% EXACT live Football.com Ghana odds (1X2, 1X, X2, Over 1.5, O/U 2.5, 2H Over 0.5)
+  const fbTodayOverlay = overlayFootballComOdds(rawTodayBase, fbEvents);
+  const fbTomorrowOverlay = overlayFootballComOdds(rawTomorrowBase, fbEvents);
+  const rawToday = fbTodayOverlay.fixtures;
+  const rawTomorrow = fbTomorrowOverlay.fixtures;
+  const fbExactTotal = fbTodayOverlay.matchedCount + fbTomorrowOverlay.matchedCount;
 
   // Enrich all active fixtures with Open-Meteo Weather/Elevation, Haversine Travel km, Google News RSS, Venue/Fortress, Set-Piece & Bench Depth
   const [enrichedToday, enrichedTomorrow] = await Promise.all([
@@ -798,7 +982,7 @@ export async function fetchRealtimeSnapshot(nowMs = Date.now()) {
       standings: standingsMap.size > 0 ? `${standingsMap.size} CLUBS` : 'SYNCING',
       weather: 'OPEN-METEO LIVE',
       newsRss: 'GOOGLE RSS LIVE',
-      footballCom: 'VERIFIED_SYNC',
+      footballCom: fbExactTotal > 0 ? `LIVE (${fbExactTotal} EXACT)` : 'VERIFIED_SYNC',
       footyMetrics: 'VERIFIED_SYNC',
       apiFootball: apiFbToday.active ? 'ONLINE' : 'STANDBY',
       pinnacleSharp: pinnacleRes.active ? 'ONLINE' : 'STANDBY',

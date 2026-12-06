@@ -1142,6 +1142,9 @@ export default function App() {
             <span className="hidden sm:inline text-slate-700">|</span>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded-md border border-emerald-400/55 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-black text-emerald-200">
+                FOOTBALL.COM: {liveFeedStatus.footballCom || 'SYNCING'}
+              </span>
               <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                 ESPN LIVE: {liveFeedStatus.espn}
               </span>

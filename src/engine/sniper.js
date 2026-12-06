@@ -518,8 +518,10 @@ export function buildBetNowSecondHalfGoalTips({
     const modelProb = Math.min(0.955, 1 - Math.exp(-lambda2H));
     const fairOdd = Number((1 / Math.max(0.05, modelProb)).toFixed(2));
 
-    // Real market-derived Football.com 2H Over 0.5 odd (from real ESPN O/U total line)
-    const baseBookie2H = Number(m.quant.marketBookieOdds?.secondHalfGoal || 1.24);
+    // Real Football.com 2nd-Half Over 0.5 odd (falls back to O/U-derived estimate only if not on Football.com)
+    const baseBookie2H = m.hasReal2H
+      ? Number(m.o2h)
+      : Number(m.quant.marketBookieOdds?.secondHalfGoal || 1.24);
     const effectiveOdd = isHalftimeZeroZero
       ? Number(Math.max(baseBookie2H * 1.08, 1.25).toFixed(2))
       : Number(baseBookie2H.toFixed(2));
@@ -530,7 +532,7 @@ export function buildBetNowSecondHalfGoalTips({
     const liveEv = computeExpectedValue(modelProb, effectiveOdd);
     const evBand = classifyEvBand(liveEv);
 
-    const hasCalibratedGoalMarket = Boolean(m.hasRealO15 || m.quant?.hasMarketTotalOU);
+    const hasCalibratedGoalMarket = Boolean(m.hasReal2H || m.hasRealO15 || m.quant?.hasMarketTotalOU);
     const guardReason =
       m.hasRealOdds === false || !hasCalibratedGoalMarket
         ? 'NO REAL O/U LINE'
@@ -582,8 +584,8 @@ export function buildBetNowSecondHalfGoalTips({
       hasAnchorClub,
       marketLabel: isHalftimeZeroZero ? '⚡ LIVE 2nd Half Over 0.5' : '2nd Half — Over 0.5 Goals',
       footballComPath: 'Football.com → Halves → 2nd Half Over/Under → Over 0.5',
-      isEstimatedOdd: true,
-      hasMarketTotalOU: Boolean(m.quant?.hasMarketTotalOU),
+      isEstimatedOdd: !m.hasReal2H,
+      hasMarketTotalOU: Boolean(m.hasReal2H || m.quant?.hasMarketTotalOU),
       effectiveOdd,
       fairOdd,
       targetOdd,

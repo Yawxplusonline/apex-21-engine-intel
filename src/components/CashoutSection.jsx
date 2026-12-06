@@ -76,10 +76,13 @@ export function CashoutSection({
       // 1) Block Fierce Local Derby 1X/X2 traps unless extreme deep value (EV >= +5% & Prob >= 88%)
       if (isDcMarket && m.derbyGuard?.isDerby && !(liveEv >= 5.0 && modelProb >= 0.88)) return;
 
-      // 2) Require real O/U calibration for derived Over 1.5 / 2H Goal plays + >= 78% prob
-      const isDerivedGoal = !isDcMarket && (raw.isEstimatedOdd || !m.hasRealO15);
-      if (isDerivedGoal && !(m.quant?.hasMarketTotalOU || m.hasRealO15)) return;
-      if (isDerivedGoal && modelProb < 0.78) return;
+      // 2) Require real Football.com quote OR real O/U calibration for Over 1.5 / 2H Goal plays + >= 78% prob
+      const isOver15Market = normMarket === 'Over 1.5 Goals';
+      const is2HMarket = normMarket === '2nd Half — Over 0.5 Goals';
+      const hasRealExactGoal = (isOver15Market && m.hasRealO15) || (is2HMarket && m.hasReal2H);
+      const isDerivedGoal = !isDcMarket && !hasRealExactGoal;
+      if (isDerivedGoal && !(m.quant?.hasMarketTotalOU || m.hasRealO15 || m.hasReal2H)) return;
+      if (!isDcMarket && modelProb < 0.78) return;
 
       // 3) Require >= 74% Dixon-Coles win probability (blocks coin flips)
       if (modelProb < 0.74) return;
@@ -446,11 +449,15 @@ export function CashoutSection({
                     <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
                       {item.footballComPath}
                     </p>
-                    {item.isDerivedGoal && (
+                    {m.isFootballComExact && !item.isDerivedGoal ? (
+                      <p className="text-[9.5px] font-bold text-emerald-300 pt-0.5">
+                        ✓ Exact Live Football.com Odd{m.footballComGameId ? ` · ID #${m.footballComGameId}` : ''}
+                      </p>
+                    ) : item.isDerivedGoal ? (
                       <p className="text-[9.5px] font-bold text-amber-300 pt-0.5">
                         ⚠ O/U {m.marketTotalLine || '2.5'} Derived Odd — Verify ≥ @{item.targetOdd.toFixed(2)} on Football.com
                       </p>
-                    )}
+                    ) : null}
                   </div>
 
                   {/* Matched Source Decks */}
