@@ -830,3 +830,225 @@ export function buildOddsBandBetNowDecks({
     totalScanned: pool.length,
   };
 }
+
+/**
+ * Legs Slips Builder:
+ * Creates 5 separate accumulator slips (2 Legs, 3 Legs, 4 Legs, 10 Legs, 15 Legs) using ONLY
+ * unique, highest-probability, profitable/safe matches:
+ * - Never puts 2 correlated picks from the same match in one slip
+ * - Never includes Lost-Team Probation clubs, Cup Variance, Trap, Crashed Bottom, High Juice (>108.5%),
+ *   severe RLM drift, or coin-flip (<72% prob) matches
+ * - Prioritizes 1X (Home or Draw), Denmark Over 1.5, and Profitable Over 1.5 / 2H Goal plays
+ * - Computes honest combined decimal odds, combined win probability, combined EV %, and capped stake %
+ */
+export function buildLegsSlipsDecks({
+  todayMatches = [],
+  tomorrowMatches = [],
+  nowMs = Date.now(),
+  dayScope = 'ALL', // 'ALL' | 'TODAY'
+  probationMap = null,
+  over15Deck = null,
+  secondHalfGoalDeck = null,
+}) {
+  const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
+  const pool =
+    dayScope === 'TODAY'
+      ? activeToday.map((m) => ({ match: m, isToday: true }))
+      : [
+          ...activeToday.map((m) => ({ match: m, isToday: true })),
+          ...tomorrowMatches.map((m) => ({ match: m, isToday: false })),
+        ];
+
+  const o15ByMatchId = new Map((over15Deck?.qualified || []).map((t) => [t.match.id, t]));
+  const h2ByMatchId = new Map((secondHalfGoalDeck?.qualified || []).map((t) => [t.match.id, t]));
+
+  const bestLegPerMatch = [];
+
+  for (const { match: m, isToday } of pool) {
+    if (!m) continue;
+    const probation = evaluateProbationRequalification(m, probationMap);
+    if (probation.onProbation && !probation.cleared) continue;
+
+    const isCupOrTrap = m.context === 'CUP_VARIANCE' || m.context === 'TRAP';
+    const isCrashed = Boolean(m.steamForensics?.isCrashedBottom);
+    const isHighJuice = Number(m.overround ?? 105) > 108.5;
+    if (isCupOrTrap || isCrashed || isHighJuice) continue;
+
+    const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
+    const steamPct = Number(m.steamPct ?? 0);
+
+    // Gather all clean candidate legs for THIS match and pick its single strongest, safest leg
+    const candidates = [];
+
+    // Candidate A: Core Market (1X / Denmark O1.5 / Verified X2)
+    const coreOdd = Number(m.pickOdd);
+    const coreProb = Number(m.modelProb || 0);
+    const isAwayCore = m.pick === 'X2';
+    const coreRlmOk = isAwayCore ? steamPct >= -1.0 : steamPct >= -2.5;
+    if (
+      Number.isFinite(coreOdd) &&
+      coreOdd >= 1.02 &&
+      coreProb >= 0.72 &&
+      coreRlmOk &&
+      teamFailsCount <= (coreProb >= 0.85 ? 1 : 0)
+    ) {
+      const coreEv = computeExpectedValue(coreProb, coreOdd);
+      const isPriority = m.pick === '1X' || (m.league === 'denmark2' && m.pick === 'Over 1.5 Goals');
+      candidates.push({
+        match: m,
+        isToday,
+        marketLabel: m.pick,
+        marketBadge:
+          m.league === 'denmark2'
+            ? '★ DENMARK O1.5'
+            : m.pick === '1X'
+            ? '★ PRIORITY 1X'
+            : 'VERIFIED X2',
+        footballComPath:
+          m.pick === 'Over 1.5 Goals'
+            ? 'Football.com → Goals → Over 1.5'
+            : `Football.com → Main → Double Chance (${m.pick})`,
+        effectiveOdd: coreOdd,
+        modelProb: coreProb,
+        modelProbPct: Number((coreProb * 100).toFixed(1)),
+        liveEv: coreEv,
+        teamFailsCount,
+        isPriority,
+        // Value score favors +EV profitable odds (1.16+) for tight 2/3/4-leg slips
+        valueScore:
+          coreProb * 100 +
+          Math.max(-3, Math.min(12, coreEv)) * 2.2 +
+          (isPriority ? 3.5 : 0) +
+          (coreOdd >= 1.16 ? 4.0 : 0) -
+          teamFailsCount * 8,
+        // Safety score favors highest raw hit rate for 10/15-leg accumulators
+        safetyScore:
+          coreProb * 100 +
+          Math.max(-2, Math.min(6, coreEv)) * 0.8 +
+          (isPriority ? 3.0 : 0) -
+          teamFailsCount * 10,
+      });
+    }
+
+    // Candidate B: Qualified Profitable Over 1.5 Goals
+    const o15Tip = o15ByMatchId.get(m.id);
+    if (o15Tip && o15Tip.modelProb >= 0.74 && o15Tip.effectiveOdd >= 1.18) {
+      candidates.push({
+        match: m,
+        isToday,
+        marketLabel: 'Over 1.5 Goals',
+        marketBadge: 'PROFITABLE O1.5',
+        footballComPath: o15Tip.footballComPath,
+        effectiveOdd: o15Tip.effectiveOdd,
+        modelProb: o15Tip.modelProb,
+        modelProbPct: o15Tip.modelProbPct,
+        liveEv: o15Tip.liveEv,
+        teamFailsCount: 0,
+        isPriority: true,
+        valueScore: o15Tip.modelProb * 100 + Math.min(12, o15Tip.liveEv) * 2.4 + 6.5,
+        safetyScore: o15Tip.modelProb * 100 + Math.min(6, o15Tip.liveEv) * 1.1 + 3.0,
+      });
+    }
+
+    // Candidate C: Qualified Profitable 2H Goal (2nd Half Over 0.5)
+    const h2Tip = h2ByMatchId.get(m.id);
+    if (h2Tip && h2Tip.modelProb >= 0.76 && h2Tip.effectiveOdd >= 1.18) {
+      candidates.push({
+        match: m,
+        isToday,
+        marketLabel: '2nd Half — Over 0.5 Goals',
+        marketBadge: 'PROFITABLE 2H GOAL',
+        footballComPath: h2Tip.footballComPath,
+        effectiveOdd: h2Tip.effectiveOdd,
+        modelProb: h2Tip.modelProb,
+        modelProbPct: h2Tip.modelProbPct,
+        liveEv: h2Tip.liveEv,
+        teamFailsCount: 0,
+        isPriority: true,
+        valueScore: h2Tip.modelProb * 100 + Math.min(12, h2Tip.liveEv) * 2.4 + 6.0,
+        safetyScore: h2Tip.modelProb * 100 + Math.min(6, h2Tip.liveEv) * 1.1 + 3.0,
+      });
+    }
+
+    if (candidates.length === 0) continue;
+
+    // Pick best value leg for 2-4 leg slips and safest leg for 10-15 leg slips
+    candidates.sort((a, b) => b.valueScore - a.valueScore);
+    const bestForValue = candidates[0];
+    candidates.sort((a, b) => b.safetyScore - a.safetyScore);
+    const bestForSafety = candidates[0];
+
+    bestLegPerMatch.push({
+      matchId: m.id,
+      bestForValue,
+      bestForSafety,
+    });
+  }
+
+  // Value-ranked pool (strictly 0 team fails + prefers profitable odds >=1.16 & positive EV)
+  const valueRanked = bestLegPerMatch
+    .map((x) => x.bestForValue)
+    .filter((leg) => leg.teamFailsCount === 0)
+    .sort(
+      (a, b) =>
+        Number(b.liveEv > 0) - Number(a.liveEv > 0) ||
+        b.valueScore - a.valueScore ||
+        Number(b.isToday) - Number(a.isToday)
+    );
+
+  // Safety-ranked pool (highest probability first for 10 & 15 leg accumulators)
+  const safetyRanked = bestLegPerMatch
+    .map((x) => x.bestForSafety)
+    .sort(
+      (a, b) =>
+        b.safetyScore - a.safetyScore ||
+        b.modelProb - a.modelProb ||
+        Number(b.isToday) - Number(a.isToday)
+    );
+
+  const buildSlip = (targetLegs, sourcePool, maxStakeCap, riskTier) => {
+    const legs = sourcePool.slice(0, targetLegs);
+    const combinedOdd =
+      legs.length > 0
+        ? Number(legs.reduce((acc, l) => acc * l.effectiveOdd, 1).toFixed(2))
+        : 0;
+    const combinedProb =
+      legs.length > 0 ? legs.reduce((acc, l) => acc * l.modelProb, 1) : 0;
+    const combinedProbPct = Number((combinedProb * 100).toFixed(1));
+    const combinedEvPct =
+      legs.length > 0 ? computeExpectedValue(combinedProb, combinedOdd) : 0;
+    const rawQk =
+      legs.length > 0 ? computeQuarterKellyStake(combinedProb, combinedOdd, 1.16) : 0;
+    const recommendedStakePct =
+      legs.length === 0
+        ? 0
+        : rawQk > 0
+        ? Number(Math.min(maxStakeCap, rawQk).toFixed(2))
+        : combinedProbPct >= 65
+        ? Math.min(maxStakeCap, 1.0)
+        : Math.min(maxStakeCap, 0.25);
+
+    return {
+      targetLegs,
+      legs,
+      isComplete: legs.length === targetLegs,
+      missingCount: Math.max(0, targetLegs - legs.length),
+      combinedOdd,
+      combinedProbPct,
+      combinedEvPct,
+      recommendedStakePct,
+      maxStakeCap,
+      riskTier,
+    };
+  };
+
+  return {
+    legs2: buildSlip(2, valueRanked, 2.5, 'INSTITUTIONAL OPTIMAL'),
+    legs3: buildSlip(3, valueRanked, 2.0, 'ENGINE 10 MAX MULTI'),
+    legs4: buildSlip(4, valueRanked, 1.25, 'BALANCED QUARTET'),
+    legs10: buildSlip(10, safetyRanked, 0.5, 'HIGH-VARIANCE ACCA'),
+    legs15: buildSlip(15, safetyRanked, 0.25, 'MEGA ACCA · MICRO STAKE'),
+    eligibleMatchCount: bestLegPerMatch.length,
+    totalScanned: pool.length,
+  };
+}

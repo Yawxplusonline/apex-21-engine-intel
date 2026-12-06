@@ -37,6 +37,7 @@ import { BetNowCleanValueSection } from './components/BetNowCleanValueSection.js
 import { BetNowOddsBandSection } from './components/BetNowOddsBandSection.jsx';
 import { BetNowOver15Section } from './components/BetNowOver15Section.jsx';
 import { BetNowSecondHalfGoalSection } from './components/BetNowSecondHalfGoalSection.jsx';
+import { LegsSlipsSection } from './components/LegsSlipsSection.jsx';
 import { SmartCashSection } from './components/SmartCashSection.jsx';
 import { GreenLightSniperPanel } from './components/GreenLightSniperPanel.jsx';
 import {
@@ -62,6 +63,7 @@ const NAV_LINKS = [
   { href: '#bet-now-high-value-section', label: '🔥 High Value (>1.40)', highlightAmber: true },
   { href: '#bet-now-over15-section', label: '⚽ Bet Now Over 1.5', highlightCyan: true },
   { href: '#bet-now-2h-goal-section', label: '⏱️ Bet Now 2H Goal', highlightViolet: true },
+  { href: '#legs-slips-section', label: '🎟️ Legs Slips (2/3/4/10/15)', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
 ];
 
@@ -1048,6 +1050,18 @@ export default function App() {
           deck={secondHalfGoalDeck}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
+          onInspect={setAuditMatch}
+          onNotifyToast={showToast}
+        />
+
+        {/* Legs Slips — 5 Separate Profitable Multi-Leg Sections (2, 3, 4, 10 & 15 Legs) */}
+        <LegsSlipsSection
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          nowMs={nowMs}
+          probationMap={probationMap}
+          over15Deck={over15Deck}
+          secondHalfGoalDeck={secondHalfGoalDeck}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
         />
