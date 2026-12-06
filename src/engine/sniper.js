@@ -1206,7 +1206,7 @@ export function buildTieredEvBandDecks({
 
 /**
  * Legs Slips Builder:
- * Creates 5 separate accumulator slips (2 Legs, 3 Legs, 4 Legs, 10 Legs, 15 Legs) using ONLY
+ * Creates 3 separate accumulator slips (2 Legs, 3 Legs, 4 Legs) using ONLY
  * unique, highest-probability, profitable/safe matches:
  * - Never puts 2 correlated picks from the same match in one slip
  * - Never includes Lost-Team Probation clubs, Cup Variance, Trap, Crashed Bottom, High Juice (>108.5%),
@@ -1343,16 +1343,13 @@ export function buildLegsSlipsDecks({
 
     if (candidates.length === 0) continue;
 
-    // Pick best value leg for 2-4 leg slips and safest leg for 10-15 leg slips
+    // Pick best value leg for 2, 3, and 4 leg slips
     candidates.sort((a, b) => b.valueScore - a.valueScore);
     const bestForValue = candidates[0];
-    candidates.sort((a, b) => b.safetyScore - a.safetyScore);
-    const bestForSafety = candidates[0];
 
     bestLegPerMatch.push({
       matchId: m.id,
       bestForValue,
-      bestForSafety,
     });
   }
 
@@ -1364,16 +1361,6 @@ export function buildLegsSlipsDecks({
       (a, b) =>
         Number(b.liveEv > 0) - Number(a.liveEv > 0) ||
         b.valueScore - a.valueScore ||
-        Number(b.isToday) - Number(a.isToday)
-    );
-
-  // Safety-ranked pool (highest probability first for 10 & 15 leg accumulators)
-  const safetyRanked = bestLegPerMatch
-    .map((x) => x.bestForSafety)
-    .sort(
-      (a, b) =>
-        b.safetyScore - a.safetyScore ||
-        b.modelProb - a.modelProb ||
         Number(b.isToday) - Number(a.isToday)
     );
 
@@ -1417,8 +1404,6 @@ export function buildLegsSlipsDecks({
     legs2: buildSlip(2, valueRanked, 2.5, 'INSTITUTIONAL OPTIMAL'),
     legs3: buildSlip(3, valueRanked, 2.0, 'ENGINE 10 MAX MULTI'),
     legs4: buildSlip(4, valueRanked, 1.25, 'BALANCED QUARTET'),
-    legs10: buildSlip(10, safetyRanked, 0.5, 'HIGH-VARIANCE ACCA'),
-    legs15: buildSlip(15, safetyRanked, 0.25, 'MEGA ACCA · MICRO STAKE'),
     eligibleMatchCount: bestLegPerMatch.length,
     totalScanned: pool.length,
   };

@@ -44,32 +44,6 @@ const SLIP_CONFIGS = [
     oddColor: 'text-sky-300',
     btn: 'bg-sky-400 text-slate-950 hover:bg-sky-300',
   },
-  {
-    key: 'legs10',
-    id: 'legs-slip-10',
-    title: '10 Legs',
-    subtitle: '10-Leg Safety-Ranked Accumulator — selects up to 10 highest-probability (≥72%) unique matches. High multi variance: micro-stake cap ≤0.5%.',
-    accent: 'violet',
-    border: 'border-violet-400/55 bg-violet-950/20',
-    badge: 'bg-violet-400 text-slate-950',
-    pill: 'border-violet-400/45 bg-violet-500/15 text-violet-200',
-    oddColor: 'text-violet-300',
-    btn: 'bg-violet-400 text-slate-950 hover:bg-violet-300',
-    highVariance: true,
-  },
-  {
-    key: 'legs15',
-    id: 'legs-slip-15',
-    title: '15 Legs',
-    subtitle: '15-Leg Mega Accumulator — selects up to 15 highest-probability (≥72%) unique matches; never pads with coin-flip games. Micro-stake cap ≤0.25%.',
-    accent: 'amber',
-    border: 'border-amber-400/55 bg-amber-950/20',
-    badge: 'bg-amber-400 text-slate-950',
-    pill: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
-    oddColor: 'text-amber-300',
-    btn: 'bg-amber-400 text-slate-950 hover:bg-amber-300',
-    highVariance: true,
-  },
 ];
 
 export function LegsSlipsSection({
@@ -118,9 +92,8 @@ export function LegsSlipsSection({
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
             Strictly uses <strong className="text-white">today&apos;s daily games only</strong> (tomorrow&apos;s fixtures are excluded until 00:00 GMT rollover) to assemble <strong className="text-white">2 Legs</strong>,{' '}
-            <strong className="text-white">3 Legs</strong>, <strong className="text-white">4 Legs</strong>,{' '}
-            <strong className="text-white">10 Legs</strong>, and <strong className="text-white">15 Legs</strong>{' '}
-            separately — strictly excluding Probation, Cup, Trap, RLM, and &lt;72% coin-flip games.
+            <strong className="text-white">3 Legs</strong>, and <strong className="text-white">4 Legs</strong>{' '}
+            separately — strictly excluding Probation, Cup, Trap, Derby, Bogey, RLM, and &lt;72% coin-flip games.
           </p>
         </div>
 
@@ -140,7 +113,7 @@ export function LegsSlipsSection({
         </div>
       </div>
 
-      {/* 5 Separate Sub-Sections: 2 Legs, 3 Legs, 4 Legs, 10 Legs, 15 Legs */}
+      {/* 3 Separate Sub-Sections: 2 Legs, 3 Legs, 4 Legs */}
       <div className="space-y-5">
         {SLIP_CONFIGS.map((cfg) => {
           const slip = decks[cfg.key];

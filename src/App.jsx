@@ -63,7 +63,7 @@ const NAV_LINKS = [
   { href: '#bet-now-dropdown-hub', label: '🟢 Bet Now (10)', highlight: true },
   { href: '#cashout-section', label: '🏆 CASHOUT', highlight: true },
   { href: '#bet-now-clean-value-section', label: '✨ Bet Now Clean Value', highlight: true },
-  { href: '#legs-slips-section', label: '🎟️ Legs Slips (2/3/4/10/15)', highlightViolet: true },
+  { href: '#legs-slips-section', label: '🎟️ Legs Slips (2/3/4)', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
 ];
 
@@ -1533,7 +1533,7 @@ export default function App() {
           onNotifyToast={showToast}
         />
 
-        {/* Legs Slips — 5 Separate Daily Profitable Multi-Leg Sections (Today Only: 2, 3, 4, 10 & 15 Legs) */}
+        {/* Legs Slips — 3 Separate Daily Profitable Multi-Leg Sections (Today Only: 2, 3 & 4 Legs) */}
         <LegsSlipsSection
           todayMatches={todayMatches}
           nowMs={nowMs}
