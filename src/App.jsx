@@ -981,6 +981,7 @@ export default function App() {
           theme="emerald"
           deck={oddsBandDecks.sweetSpot}
           probationList={oddsBandDecks.probationList}
+          nowMs={nowMs}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}
@@ -997,6 +998,7 @@ export default function App() {
           theme="sky"
           deck={oddsBandDecks.short}
           probationList={oddsBandDecks.probationList}
+          nowMs={nowMs}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}
@@ -1013,6 +1015,7 @@ export default function App() {
           theme="teal"
           deck={oddsBandDecks.midValue}
           probationList={oddsBandDecks.probationList}
+          nowMs={nowMs}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}
@@ -1030,6 +1033,7 @@ export default function App() {
           deck={oddsBandDecks.highValue}
           probationList={oddsBandDecks.probationList}
           showProbationBanner={true}
+          nowMs={nowMs}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}
@@ -1039,6 +1043,7 @@ export default function App() {
         {/* Bet Now Over 1.5 — Separate Dedicated Profitable Over 1.5 Goals Deck */}
         <BetNowOver15Section
           deck={over15Deck}
+          nowMs={nowMs}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}
@@ -1048,6 +1053,7 @@ export default function App() {
         {/* Bet Now 2H Goal — Separate Dedicated Profitable 2nd-Half Goal Deck */}
         <BetNowSecondHalfGoalSection
           deck={secondHalfGoalDeck}
+          nowMs={nowMs}
           evMode={evMode}
           onEvModeChange={handleEvModeChange}
           onInspect={setAuditMatch}

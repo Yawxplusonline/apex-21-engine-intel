@@ -14,7 +14,7 @@ export function GoalStepDownSection({
   nowMs,
   onInspect,
 }) {
-  const [dayScope, setDayScope] = useState('TOMORROW');
+  const [dayScope, setDayScope] = useState('TODAY');
   const [marketFilter, setMarketFilter] = useState('ALL');
   const [showWatchlist, setShowWatchlist] = useState(false);
 

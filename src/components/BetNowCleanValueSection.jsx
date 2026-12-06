@@ -19,7 +19,7 @@ export function BetNowCleanValueSection({
   probationMap = null,
   onInspect,
 }) {
-  const [dayScope, setDayScope] = useState('ALL');
+  const [dayScope, setDayScope] = useState('TODAY');
 
   // Pulls ALL active Today & Tomorrow fixtures that qualify as Clean Value Tips:
   // 1) Matches passing the "Clean Value Tips Only" tier gate (TOP PICK or LEAN, i.e. tier !== 'MARKET ALERT')
@@ -122,9 +122,9 @@ export function BetNowCleanValueSection({
   const tomorrowCount = useMemo(() => cleanTips.filter((t) => !t.isToday).length, [cleanTips]);
 
   const visibleTips = useMemo(() => {
-    if (dayScope === 'TODAY') return cleanTips.filter((t) => t.isToday);
-    if (dayScope === 'TOMORROW') return cleanTips.filter((t) => !t.isToday);
-    return cleanTips;
+    return dayScope === 'TOMORROW'
+      ? cleanTips.filter((t) => !t.isToday)
+      : cleanTips.filter((t) => t.isToday);
   }, [cleanTips, dayScope]);
 
   const totalKellyPct = useMemo(
@@ -143,7 +143,7 @@ export function BetNowCleanValueSection({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-lime-400 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950 shadow-sm shadow-lime-400/40">
               <span className="h-2 w-2 rounded-full bg-slate-950 animate-ping" />
-              BET NOW CLEAN VALUE · {cleanTips.length} QUALIFIED
+              BET NOW CLEAN VALUE · {visibleTips.length} QUALIFIED
             </span>
             <span className="num-tabular rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
               17W–0L · 100% CLEAN VALUE RECORD
@@ -165,15 +165,6 @@ export function BetNowCleanValueSection({
 
         <div className="flex flex-wrap items-center gap-2 self-start">
           <div className="inline-flex rounded-xl border border-slate-700 bg-slate-900 p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setDayScope('ALL')}
-              className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
-                dayScope === 'ALL' ? 'bg-lime-400 text-slate-950' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              All ({cleanTips.length})
-            </button>
             <button
               type="button"
               onClick={() => setDayScope('TODAY')}

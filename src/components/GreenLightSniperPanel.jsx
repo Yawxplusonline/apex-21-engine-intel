@@ -39,7 +39,7 @@ export function GreenLightSniperPanel({
   onInspect,
   onNotifyToast,
 }) {
-  const [scope, setScope] = useState('ALL');
+  const [scope, setScope] = useState('TODAY');
   const [category, setCategory] = useState('ALL');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showTopHeatmap, setShowTopHeatmap] = useState(false);
@@ -301,7 +301,6 @@ export function GreenLightSniperPanel({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="inline-flex rounded-xl border border-slate-700 bg-slate-900 p-0.5 text-[11px] self-start">
           {[
-            { id: 'ALL', label: `All Armed (${counts.todayC + counts.tmrwC})` },
             { id: 'TODAY', label: `Today (${counts.todayC})` },
             { id: 'TOMORROW', label: `Tomorrow (${counts.tmrwC})` },
           ].map((k) => (

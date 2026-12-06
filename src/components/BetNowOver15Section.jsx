@@ -1,14 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Eye, Flame, ShieldCheck } from 'lucide-react';
+import { getMatchPhase } from '../engine/analyzer.js';
 
 export function BetNowOver15Section({
   deck = { qualified: [], watchlist: [], totalScanned: 0 },
+  nowMs = Date.now(),
   evMode = 'STANDARD',
   onEvModeChange,
   onInspect,
 }) {
-  const [dayScope, setDayScope] = useState('ALL');
-  const [showWatchlist, setShowWatchlist] = useState(false);
+  const [dayScope, setDayScope] = useState('TODAY');
+  const [showWatchlist, setShowWatchlist] = useState(true);
 
   const allQualified = deck.qualified || [];
   const allWatchlist = deck.watchlist || [];
@@ -17,16 +19,22 @@ export function BetNowOver15Section({
   const tomorrowCount = useMemo(() => allQualified.filter((t) => !t.isToday).length, [allQualified]);
 
   const visibleQualified = useMemo(() => {
-    if (dayScope === 'TODAY') return allQualified.filter((t) => t.isToday);
-    if (dayScope === 'TOMORROW') return allQualified.filter((t) => !t.isToday);
-    return allQualified;
+    return dayScope === 'TOMORROW'
+      ? allQualified.filter((t) => !t.isToday)
+      : allQualified.filter((t) => t.isToday);
   }, [allQualified, dayScope]);
 
   const visibleWatchlist = useMemo(() => {
-    if (dayScope === 'TODAY') return allWatchlist.filter((t) => t.isToday);
-    if (dayScope === 'TOMORROW') return allWatchlist.filter((t) => !t.isToday);
-    return allWatchlist;
-  }, [allWatchlist, dayScope]);
+    const scoped =
+      dayScope === 'TOMORROW'
+        ? allWatchlist.filter((t) => !t.isToday)
+        : allWatchlist.filter((t) => t.isToday);
+    return [...scoped].sort((a, b) => {
+      const aLive = getMatchPhase(a.match, nowMs).phase === 'LIVE' ? 1 : 0;
+      const bLive = getMatchPhase(b.match, nowMs).phase === 'LIVE' ? 1 : 0;
+      return bLive - aLive || b.liveEv - a.liveEv || b.modelProb - a.modelProb;
+    });
+  }, [allWatchlist, dayScope, nowMs]);
 
   const totalKellyPct = useMemo(
     () => Number(visibleQualified.reduce((acc, t) => acc + (t.liveKelly || 0), 0).toFixed(2)),
@@ -44,7 +52,7 @@ export function BetNowOver15Section({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-400 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950 shadow-sm shadow-cyan-400/40">
               <span className="h-2 w-2 rounded-full bg-slate-950 animate-ping" />
-              BET NOW OVER 1.5 · {allQualified.length} QUALIFIED
+              BET NOW OVER 1.5 · {visibleQualified.length} QUALIFIED
             </span>
             <span className="num-tabular rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-bold text-cyan-200">
               Total Stake: {totalKellyPct}%
@@ -101,15 +109,6 @@ export function BetNowOver15Section({
           <div className="inline-flex rounded-xl border border-slate-700 bg-slate-900 p-0.5 text-[11px]">
             <button
               type="button"
-              onClick={() => setDayScope('ALL')}
-              className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
-                dayScope === 'ALL' ? 'bg-cyan-400 text-slate-950' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              All ({allQualified.length})
-            </button>
-            <button
-              type="button"
               onClick={() => setDayScope('TODAY')}
               className={`rounded-lg px-2.5 py-1 font-bold transition cursor-pointer ${
                 dayScope === 'TODAY' ? 'bg-cyan-400 text-slate-950' : 'text-slate-300 hover:text-white'
@@ -128,7 +127,7 @@ export function BetNowOver15Section({
             </button>
           </div>
 
-          {allWatchlist.length > 0 && (
+          {visibleWatchlist.length > 0 && (
             <button
               type="button"
               onClick={() => setShowWatchlist((v) => !v)}
@@ -139,7 +138,9 @@ export function BetNowOver15Section({
               }`}
             >
               <Eye className="h-3.5 w-3.5" />
-              {showWatchlist ? 'Hide Watchlist' : `Watchlist (${visibleWatchlist.length})`}
+              {showWatchlist
+                ? `Hide Watchlist (${visibleWatchlist.length})`
+                : `Watchlist (${visibleWatchlist.length})`}
             </button>
           )}
         </div>
@@ -275,34 +276,59 @@ export function BetNowOver15Section({
         </div>
       )}
 
-      {/* Optional Near-Miss High-xG Watchlist (waiting for live 15'-25' price drift) */}
+      {/* High-xG Watchlist Games Playing Today / Tomorrow */}
       {showWatchlist && visibleWatchlist.length > 0 && (
         <div className="rounded-2xl border border-slate-800 bg-slate-950/85 p-4 space-y-2.5">
           <p className="text-[11px] font-black uppercase tracking-wider text-cyan-300">
-            High-xG Over 1.5 Watchlist ({visibleWatchlist.length}) — Wait for Live 15&apos;–25&apos; (0–0) Price Drift to Target
+            High-xG Over 1.5 Watchlist — {dayScope === 'TODAY' ? 'Playing Today' : 'Playing Tomorrow'} ({visibleWatchlist.length}) · Wait for Live 15&apos;–25&apos; (0–0) Price Drift to Target
           </p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
-            {visibleWatchlist.slice(0, 9).map((item) => (
-              <div
-                key={`wl-${item.key}`}
-                className="rounded-xl border border-slate-800 bg-slate-900/75 p-2.5 space-y-1"
-              >
-                <div className="flex items-center justify-between gap-1 text-[10px]">
-                  <span className="font-bold text-slate-400">
-                    {item.isToday ? 'TODAY' : 'TMRW'} · {item.match.time}
-                  </span>
-                  <span className="num-tabular font-bold text-amber-300">
-                    Wait ≥ @{item.targetOdd.toFixed(2)}
-                  </span>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+            {visibleWatchlist.map((item) => {
+              const phase = getMatchPhase(item.match, nowMs);
+              const isLiveNow = item.isToday && phase.phase === 'LIVE';
+              return (
+                <div
+                  key={`wl-${item.key}`}
+                  className={`rounded-xl border p-3 space-y-1.5 ${
+                    isLiveNow
+                      ? 'border-rose-500/45 bg-rose-950/20'
+                      : 'border-slate-800 bg-slate-900/75'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 text-[10px]">
+                    {isLiveNow ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-400/50 px-2 py-0.5 font-black text-rose-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-ping" />
+                        {phase.label}
+                      </span>
+                    ) : (
+                      <span className="font-bold text-cyan-300">
+                        {item.isToday ? `PLAYING TODAY · ${item.match.time}` : `TMRW · ${item.match.time}`}
+                      </span>
+                    )}
+                    <span className="num-tabular font-bold text-amber-300">
+                      Wait ≥ @{item.targetOdd.toFixed(2)}
+                    </span>
+                  </div>
+                  <p className="font-extrabold text-white truncate">{item.match.match}</p>
+                  <p className="text-[10px] text-slate-400 truncate">{item.match.leagueLabel}</p>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                    <p className="num-tabular text-[10px] text-slate-300">
+                      Now @{item.effectiveOdd.toFixed(2)} · Model {item.modelProbPct}% · xG {item.combinedXg} · EV{' '}
+                      {item.liveEv >= 0 ? '+' : ''}
+                      {item.liveEv}%
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onInspect(item.match)}
+                      className="text-[10px] font-bold text-cyan-300 hover:text-cyan-200 shrink-0 cursor-pointer"
+                    >
+                      21E Audit →
+                    </button>
+                  </div>
                 </div>
-                <p className="font-extrabold text-white truncate">{item.match.match}</p>
-                <p className="num-tabular text-[10px] text-slate-400">
-                  Now @{item.effectiveOdd.toFixed(2)} · Model {item.modelProbPct}% · xG {item.combinedXg} · EV{' '}
-                  {item.liveEv >= 0 ? '+' : ''}
-                  {item.liveEv}%
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

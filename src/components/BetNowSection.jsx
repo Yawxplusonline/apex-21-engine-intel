@@ -8,7 +8,7 @@ export function BetNowSection({
   onEvModeChange,
   onInspect,
 }) {
-  const [dayScope, setDayScope] = useState('ALL');
+  const [dayScope, setDayScope] = useState('TODAY');
 
   const allGreen = useMemo(
     () =>
@@ -27,9 +27,9 @@ export function BetNowSection({
   const tomorrowCount = useMemo(() => allGreen.filter((t) => !t.isToday).length, [allGreen]);
 
   const visibleGreen = useMemo(() => {
-    if (dayScope === 'TODAY') return allGreen.filter((t) => t.isToday);
-    if (dayScope === 'TOMORROW') return allGreen.filter((t) => !t.isToday);
-    return allGreen;
+    return dayScope === 'TOMORROW'
+      ? allGreen.filter((t) => !t.isToday)
+      : allGreen.filter((t) => t.isToday);
   }, [allGreen, dayScope]);
 
   const totalKellyPct = useMemo(
@@ -48,7 +48,7 @@ export function BetNowSection({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950 shadow-sm shadow-emerald-400/40">
               <span className="h-2 w-2 rounded-full bg-slate-950 animate-ping" />
-              BET NOW · {allGreen.length} GREEN LIGHT{allGreen.length === 1 ? '' : 'S'} ACTIVE
+              BET NOW · {visibleGreen.length} GREEN LIGHT{visibleGreen.length === 1 ? '' : 'S'} ACTIVE
             </span>
             <span className="num-tabular rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
               Total Stake: {totalKellyPct}%
@@ -101,7 +101,6 @@ export function BetNowSection({
 
           <div className="inline-flex rounded-xl border border-emerald-500/35 bg-slate-950/90 p-0.5 text-[11px]">
             {[
-              { id: 'ALL', label: `All Ready (${allGreen.length})` },
               { id: 'TODAY', label: `Today (${todayCount})` },
               { id: 'TOMORROW', label: `Tomorrow (${tomorrowCount})` },
             ].map((tab) => (
