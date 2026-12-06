@@ -193,7 +193,8 @@ export function CashoutSection({
         o1: Number(m.o1),
         ox: Number(m.ox),
         o2: Number(m.o2),
-        openFav: Number(m.openPickOdd || Math.min(m.o1, m.o2)),
+        // Pass straight-win favorite odd (never Double-Chance openPickOdd, which caused false +40% RLM drift!)
+        openFav: Math.min(Number(m.o1), Number(m.o2)),
         context: autoContext,
       });
       const isCleanTier = m.tier !== 'MARKET ALERT';

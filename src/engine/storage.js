@@ -34,9 +34,9 @@ export function mergeLiveFixtures(baseList = [], liveList = []) {
     if (prev) {
       const merged = buildAnalyzedSystemMatch({
         ...prev,
-        o1: live.dataSource?.includes('·') && live.o1 ? live.o1 : prev.o1,
-        ox: live.dataSource?.includes('·') && live.ox ? live.ox : prev.ox,
-        o2: live.dataSource?.includes('·') && live.o2 ? live.o2 : prev.o2,
+        o1: (live.hasRealOdds || live.dataSource?.includes('·')) && live.o1 ? live.o1 : prev.o1,
+        ox: (live.hasRealOdds || live.dataSource?.includes('·')) && live.ox ? live.ox : prev.ox,
+        o2: (live.hasRealOdds || live.dataSource?.includes('·')) && live.o2 ? live.o2 : prev.o2,
         o15: live.hasRealO15 ? live.o15 : prev.hasRealO15 ? prev.o15 : undefined,
         hasRealO15: Boolean(live.hasRealO15 || prev.hasRealO15),
         hasRealOdds: live.hasRealOdds !== undefined ? Boolean(live.hasRealOdds) : prev.hasRealOdds,

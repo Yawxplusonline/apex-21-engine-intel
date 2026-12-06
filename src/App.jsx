@@ -27,6 +27,7 @@ import {
 } from './engine/analyzer.js';
 import {
   buildTomorrowSlateForOffset,
+  buildVerifiedSlateForDate,
   loadInitialSlates,
   mergeLiveFixtures,
   saveSlates,
@@ -232,8 +233,13 @@ export default function App() {
       const liveToday = Array.isArray(snap.todayLiveFixtures) ? snap.todayLiveFixtures : [];
       const liveTomorrow = Array.isArray(snap.tomorrowLiveFixtures) ? snap.tomorrowLiveFixtures : [];
 
-      const mergedToday = mergeLiveFixtures(todayRef.current, liveToday);
-      const mergedTomorrow = mergeLiveFixtures(tomorrowRef.current, liveTomorrow);
+      // Keep localhost and Vercel 100% identical: when live server returns today's slate,
+      // anchor strictly on authoritative live fixtures + verified date bank (never stale localStorage ghosts)
+      const baseToday = liveToday.length > 0 ? buildVerifiedSlateForDate(0, currentMs) : todayRef.current;
+      const baseTomorrow =
+        liveTomorrow.length > 0 ? buildTomorrowSlateForOffset(1, currentMs) : tomorrowRef.current;
+      const mergedToday = mergeLiveFixtures(baseToday, liveToday);
+      const mergedTomorrow = mergeLiveFixtures(baseTomorrow, liveTomorrow);
 
       const { history: syncedHistory, updatedMatches, newlySettledCount } = syncHistoryLedger(
         mergedToday,
