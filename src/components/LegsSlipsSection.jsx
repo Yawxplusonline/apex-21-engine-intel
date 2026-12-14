@@ -12,7 +12,7 @@ const SLIP_CONFIGS = [
     key: 'legs2',
     id: 'legs-slip-2',
     title: '2 Legs',
-    subtitle: 'Engine 10 Institutional Optimal Slip — top 2 highest-value, zero-team-fail unique matches.',
+    subtitle: 'Engine 10 Institutional Optimal Slip — top 2 exact Football.com Clean Value 1X/X2 unique matches (zero traps, genuine +EV).',
     accent: 'emerald',
     border: 'border-emerald-400/55 bg-emerald-950/20',
     badge: 'bg-emerald-400 text-slate-950',
@@ -24,7 +24,7 @@ const SLIP_CONFIGS = [
     key: 'legs3',
     id: 'legs-slip-3',
     title: '3 Legs',
-    subtitle: 'Engine 10 Max Recommended Multi — top 3 profitable unique matches with strong combined win rate.',
+    subtitle: 'Engine 10 Max Recommended Multi — top 3 exact Football.com Clean Value 1X/X2 unique matches (zero traps, strong win/draw prob & genuine +EV).',
     accent: 'teal',
     border: 'border-teal-400/55 bg-teal-950/20',
     badge: 'bg-teal-400 text-slate-950',
@@ -36,7 +36,7 @@ const SLIP_CONFIGS = [
     key: 'legs4',
     id: 'legs-slip-4',
     title: '4 Legs',
-    subtitle: 'Balanced Quartet Slip — top 4 zero-team-fail unique matches with clean margins and strong value.',
+    subtitle: 'Balanced Quartet Slip — top 4 exact Football.com Clean Value 1X/X2 unique matches (zero traps, zero <96h fatigue, genuine +EV).',
     accent: 'sky',
     border: 'border-sky-400/55 bg-sky-950/20',
     badge: 'bg-sky-400 text-slate-950',
@@ -80,10 +80,10 @@ export function LegsSlipsSection({
               LEGS SLIPS · DAILY TODAY ONLY
             </span>
             <span className="num-tabular rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-              {decks.eligibleMatchCount} Safe Today Matches / {decks.totalScanned} Active Today
+              {decks.eligibleMatchCount} Clean Value 1X/X2 Today / {decks.totalScanned} Active Today
             </span>
             <span className="rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-200">
-              NO TOMORROW GAMES · AUTO-RESETS 00:00 GMT
+              EXACT FOOTBALL.COM 1X/X2 ONLY · NO TOMORROW GAMES
             </span>
           </div>
           <h2 className="mt-2 text-lg font-black text-white sm:text-xl flex items-center gap-2">
@@ -91,9 +91,9 @@ export function LegsSlipsSection({
             Legs Slips — Daily Profitable Multi-Leg Builder (Today Only)
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Strictly uses <strong className="text-white">today&apos;s daily games only</strong> (tomorrow&apos;s fixtures are excluded until 00:00 GMT rollover) to assemble <strong className="text-white">2 Legs</strong>,{' '}
-            <strong className="text-white">3 Legs</strong>, and <strong className="text-white">4 Legs</strong>{' '}
-            separately — strictly excluding Probation, Cup, Trap, Derby, Bogey, RLM, and &lt;72% coin-flip games.
+            Strictly enforces <strong className="text-emerald-300">Clean Value Rules</strong> on <strong className="text-white">today&apos;s daily games only</strong> for{' '}
+            <strong className="text-white">2 Legs</strong>, <strong className="text-white">3 Legs Slip — ENGINE 10 MAX MULTI</strong>, and{' '}
+            <strong className="text-white">4 Legs Slip — BALANCED QUARTET</strong> — exact live Football.com Double Chance (1X/X2) odds only (no estimates, no @1.01–@1.05 traps, zero fierce derbies, &lt;96h midweek fatigue, bogey H2H, or form slumps) with genuine +EV.
           </p>
         </div>
 
@@ -167,8 +167,8 @@ export function LegsSlipsSection({
                   <span className="inline-flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-300 shrink-0" />
                     {!slip.isComplete
-                      ? `Quality Guard: ${slip.legs.length} of ${slip.targetLegs} safe legs currently qualify (${slip.missingCount} waiting — coin-flips <72% & traps are never padded into slips).`
-                      : `Honest Multi Math: Even with ${slip.legs.length} high-probability legs, combined hit rate is ${slip.combinedProbPct}% — keep stakes tiny (≤${slip.maxStakeCap}%).`}
+                      ? `Clean Value Shield: ${slip.legs.length} of ${slip.targetLegs} exact Football.com 1X/X2 legs currently qualify (${slip.missingCount} waiting — derbies, <96h fatigue, slumps, non-+EV & estimated odds are never padded into slips).`
+                      : `Honest Multi Math: Even with ${slip.legs.length} Clean Value 1X/X2 legs, combined hit rate is ${slip.combinedProbPct}% — keep stakes disciplined (≤${slip.maxStakeCap}%).`}
                   </span>
                   <span className="num-tabular font-black text-amber-300">
                     Exact Payout: {slip.combinedOdd.toFixed(2)}×
@@ -221,6 +221,9 @@ export function LegsSlipsSection({
                             @{leg.effectiveOdd.toFixed(2)}
                           </span>
                         </div>
+                        <p className="text-[9.5px] font-bold text-emerald-300">
+                          ✓ Exact Live Football.com Odd{leg.match.footballComGameId ? ` · ID #${leg.match.footballComGameId}` : ''}
+                        </p>
                         <div className="num-tabular flex items-center justify-between gap-2 text-[10px]">
                           <span className="text-slate-300">
                             Model <strong className="text-white">{leg.modelProbPct}%</strong> · EV{' '}

@@ -4,12 +4,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import {
-  analyzeGlobalOdds,
-  evaluateProbationRequalification,
-  getMatchPhase,
-} from '../engine/analyzer.js';
-import { classifyEvBand, computeExpectedValue, computeQuarterKellyStake } from '../engine/quant.js';
+import { getMatchPhase } from '../engine/analyzer.js';
+import { evaluateCleanValueShield } from '../engine/sniper.js';
 
 export function BetNowCleanValueSection({
   todayMatches = [],
@@ -20,9 +16,10 @@ export function BetNowCleanValueSection({
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
 
-  // Pulls ALL active Today & Tomorrow fixtures that qualify as Clean Value Tips:
-  // 1) Matches passing the "Clean Value Tips Only" tier gate (TOP PICK or LEAN, i.e. tier !== 'MARKET ALERT')
-  // 2) Matches rated CLEAN VALUE by the Autonomous Trap Radar (zero high juice >108%, zero RLM, zero cup/short traps)
+  // Pulls ALL active Today & Tomorrow fixtures passing the strict Clean Value Shield:
+  // 1) Exact Live Football.com Double Chance (1X/X2) odds only (>= @1.06, zero estimated prices)
+  // 2) Zero-Noise Anti-Loss Shields (no fierce derbies, <96h midweek fatigue, bogey H2H, form slumps, traps, or probation locks)
+  // 3) Strong Win/Draw probability (>=74%, >=86% if <1.16) + genuine positive EV (>0%)
   const { cleanTips } = useMemo(() => {
     const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
     const pool = [
@@ -31,86 +28,35 @@ export function BetNowCleanValueSection({
     ];
 
     const qualified = [];
-    const blocked = [];
 
     for (const { match: m, isToday } of pool) {
       if (!m) continue;
-      const autoContext =
-        m.context === 'CUP_VARIANCE'
-          ? 'CUP_DEAD_RUBBER'
-          : m.steamPct < -1.5 || m.context === 'TRAP'
-          ? 'TRAP_OR_RLM'
-          : m.pickOdd < 1.16
-          ? 'SHORT_BANKER'
-          : 'COMPETITIVE';
-      const trapAudit = analyzeGlobalOdds({
-        league: m.leagueLabel,
-        match: m.match,
-        o1: Number(m.o1),
-        ox: Number(m.ox),
-        o2: Number(m.o2),
-        // Pass straight-win favorite odd (never Double-Chance openPickOdd, which caused false +40% RLM drift!)
-        openFav: Math.min(Number(m.o1), Number(m.o2)),
-        context: autoContext,
-      });
+      const shield = evaluateCleanValueShield(m, probationMap);
+      if (!shield.passed) continue;
 
-      const isCleanTier = m.tier !== 'MARKET ALERT';
-      const isTrapRadarClean = trapAudit.verdict === 'CLEAN VALUE';
-      if (!isCleanTier && !isTrapRadarClean) continue;
+      const isPriorityMarket = m.pick === '1X';
 
-      // Block Fierce Local Derby 1X/X2 traps, unverified fallback odds, H2H bogey teams & structural team-fail matches
-      if (m.hasRealOdds === false) continue;
-      if (m.h2hBogeyAgainstBacked) continue;
-      if (Number(m.pickOdd) < 1.3 && m.recentSlumpAgainstBacked) continue;
-      if (m.derbyGuard?.isDerby && (m.pick === '1X' || m.pick === 'X2')) continue;
-      if ((m.tipSupport?.teamFails?.length ?? 0) > 0) continue;
-
-      const probation = evaluateProbationRequalification(m, probationMap);
-      const isBlockedByProbation = probation.onProbation && !probation.cleared;
-
-      const effectiveOdd = Number(m.pickOdd);
-      const modelProb = Number(m.modelProb || 0);
-      const modelProbPct = Number((modelProb * 100).toFixed(1));
-      const fairOdd = Number(m.fairOdd || (1 / Math.max(0.05, modelProb)).toFixed(2));
-      const liveEv = computeExpectedValue(modelProb, effectiveOdd);
-      const evBand = classifyEvBand(liveEv);
-      const rawQk = computeQuarterKellyStake(modelProb, effectiveOdd, 1.16);
-      const liveKelly = rawQk > 0 ? rawQk : liveEv >= 0 ? 1.0 : 0;
-      const isPriorityMarket =
-        m.pick === '1X' || (m.league === 'denmark2' && m.pick === 'Over 1.5 Goals');
-
-      const entry = {
+      qualified.push({
         key: `bn-clean::${m.id}`,
         match: m,
         isToday,
         isTopPick: m.tier === 'TOP PICK',
-        isCleanTier,
-        isTrapRadarClean,
+        isCleanTier: shield.isCleanTier,
+        isTrapRadarClean: shield.isTrapRadarClean,
         isPriorityMarket,
-        marketBadge:
-          m.league === 'denmark2'
-            ? '★ DENMARK O1.5'
-            : m.pick === '1X'
-            ? '★ PRIORITY 1X'
-            : 'VERIFIED X2',
-        footballComPath:
-          m.pick === 'Over 1.5 Goals'
-            ? 'Football.com → Goals → Over 1.5'
-            : `Football.com → Main → Double Chance (${m.pick})`,
-        effectiveOdd,
-        fairOdd,
-        modelProb,
-        modelProbPct,
-        liveEv,
-        evBand,
-        liveKelly,
+        marketBadge: shield.marketBadge,
+        footballComPath: shield.footballComPath,
+        effectiveOdd: shield.effectiveOdd,
+        fairOdd: shield.fairOdd,
+        modelProb: shield.modelProb,
+        modelProbPct: shield.modelProbPct,
+        liveEv: shield.liveEv,
+        evBand: shield.evBand,
+        liveKelly: shield.liveKelly,
         passCount: m.passCount ?? m.consensus ?? 0,
         failCount: m.failCount ?? 0,
-        probation,
-      };
-
-      if (isBlockedByProbation) blocked.push(entry);
-      else qualified.push(entry);
+        probation: shield.probation,
+      });
     }
 
     const sortFn = (a, b) =>
@@ -121,8 +67,7 @@ export function BetNowCleanValueSection({
       b.modelProb - a.modelProb;
 
     qualified.sort(sortFn);
-    blocked.sort(sortFn);
-    return { cleanTips: qualified, probationBlocked: blocked };
+    return { cleanTips: qualified };
   }, [todayMatches, tomorrowMatches, nowMs, probationMap]);
 
   const todayCount = useMemo(() => cleanTips.filter((t) => t.isToday).length, [cleanTips]);
@@ -164,9 +109,9 @@ export function BetNowCleanValueSection({
             Bet Now Clean Value — All Clean Value Tips Execution Deck
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Automatically gathers every active game from the <span className="text-lime-300 font-semibold">Clean Value Tips</span> feed (all{' '}
-            <span className="text-emerald-300 font-bold">TOP PICK</span> &amp; <span className="text-sky-300 font-bold">LEAN</span> non-alert fixtures plus zero-trap Clean Value verdicts) — prioritizing{' '}
-            <span className="text-white font-semibold">1X</span> &amp; <span className="text-white font-semibold">Denmark Over 1.5</span> with zero manual inputs.
+            Strictly enforces <span className="text-lime-300 font-semibold">Exact Live Football.com Double Chance (1X/X2) odds</span> (no estimates, no @1.01–@1.05 traps) +{' '}
+            <span className="text-white font-semibold">Zero-Noise Anti-Loss Shields</span> (zero fierce derbies, &lt;96h midweek fatigue, bogey H2H, or form slumps) with{' '}
+            <span className="text-emerald-300 font-bold">strong Win/Draw prob &amp; genuine +EV</span>.
           </p>
         </div>
 
@@ -279,6 +224,9 @@ export function BetNowCleanValueSection({
                     </p>
                     <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
                       {item.footballComPath}
+                    </p>
+                    <p className="text-[9.5px] font-bold text-emerald-300 pt-0.5">
+                      ✓ Exact Live Football.com Odd{m.footballComGameId ? ` · ID #${m.footballComGameId}` : ''}
                     </p>
                   </div>
                 </div>

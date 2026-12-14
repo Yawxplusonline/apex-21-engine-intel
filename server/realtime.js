@@ -511,9 +511,9 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
 
   let openPickOdd = null;
   if (openO1 && openOx && (!o2 || o1 <= o2)) {
-    openPickOdd = Number(((1 / (1 / openO1 + 1 / openOx)) * 0.96).toFixed(2));
+    openPickOdd = Number((1 / (1 / openO1 + 1 / openOx)).toFixed(2));
   } else if (openO2 && openOx && o1 && o2 < o1) {
-    openPickOdd = Number(((1 / (1 / openO2 + 1 / openOx)) * 0.96).toFixed(2));
+    openPickOdd = Number((1 / (1 / openO2 + 1 / openOx)).toFixed(2));
   }
 
   const kickoffIso = ev.date ? new Date(ev.date).toISOString() : `${dateInfo.isoDate}T18:00:00Z`;
@@ -666,15 +666,23 @@ function attachSteamTelemetry(fixtures, isoDate, nowMs) {
     if (!Number.isFinite(o1) || !Number.isFinite(o2) || o1 <= 1 || o2 <= 1) return m;
 
     const key = normalizeMatchKey(m.match, m.isoDate || isoDate);
+    const o1xNum = Number.isFinite(Number(m.o1x)) && Number(m.o1x) > 1 ? Number(m.o1x) : null;
+    const ox2Num = Number.isFinite(Number(m.ox2)) && Number(m.ox2) > 1 ? Number(m.ox2) : null;
     let hist = oddsHistoryMap.get(key);
-    if (!hist) {
+    if (!hist || (m.isFootballComExact && !hist.isFootballComExact)) {
       hist = {
+        isFootballComExact: Boolean(m.isFootballComExact),
         openO1: o1,
         openOx: Number.isFinite(ox) ? ox : 3.2,
         openO2: o2,
+        openO1x: o1xNum,
+        openOx2: ox2Num,
         ticks: [],
       };
       oddsHistoryMap.set(key, hist);
+    } else {
+      if (hist.openO1x == null && o1xNum != null) hist.openO1x = o1xNum;
+      if (hist.openOx2 == null && ox2Num != null) hist.openOx2 = ox2Num;
     }
 
     const lastTick = hist.ticks[hist.ticks.length - 1];
@@ -711,8 +719,11 @@ function attachSteamTelemetry(fixtures, isoDate, nowMs) {
       }
     }
 
+    const fbOpenDc = favIsHome ? hist.openO1x : hist.openOx2;
+
     return {
       ...m,
+      openPickOdd: m.isFootballComExact && fbOpenDc ? fbOpenDc : m.openPickOdd,
       steamTelemetry: {
         openO1: hist.openO1,
         openOx: hist.openOx,
@@ -890,6 +901,8 @@ function overlayFootballComOdds(fixtures = [], fbEvents = []) {
       ox2: fb.ox2 ?? m.ox2,
       o15: fb.o15 ?? m.o15,
       o2h: fb.o2h ?? m.o2h,
+      // Reset cross-bookmaker ESPN openPickOdd so attachSteamTelemetry tracks real Football.com opening DC odds (prevents fake -10% RLM drift)
+      openPickOdd: undefined,
       hasRealOdds: Boolean((fb.o1 && fb.ox && fb.o2) || m.hasRealOdds),
       hasRealO15: Boolean(fb.o15),
       hasReal2H: Boolean(fb.o2h),

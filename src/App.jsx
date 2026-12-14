@@ -1551,6 +1551,7 @@ export default function App() {
         <SmartCashSection
           todayMatches={deckTodayMatches}
           tomorrowMatches={deckTomorrowMatches}
+          probationMap={probationMap}
           nowMs={nowMs}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}

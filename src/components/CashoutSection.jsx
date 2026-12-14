@@ -1,15 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ShieldCheck, Trophy } from 'lucide-react';
-import {
-  analyzeGlobalOdds,
-  evaluateProbationRequalification,
-  getMatchPhase,
-} from '../engine/analyzer.js';
-import {
-  classifyEvBand,
-  computeExpectedValue,
-  computeQuarterKellyStake,
-} from '../engine/quant.js';
+import { getMatchPhase } from '../engine/analyzer.js';
+import { evaluateCleanValueShield } from '../engine/sniper.js';
 
 function normalizeMarketKey(marketLabel = '') {
   const raw = String(marketLabel || '').trim();
@@ -34,7 +26,10 @@ export function CashoutSection({
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
 
-  // Aggregate EVERY target-hit (qualified GREEN) play across all 11 Bet Now execution decks
+  // Aggregate target-hit (qualified GREEN) Double Chance plays STRICTLY enforcing Clean Value Rules:
+  // 1) Exact Live Football.com Double Chance (1X/X2) odds only (>= @1.06, zero estimated odds)
+  // 2) Zero-Noise Anti-Loss Shields (no fierce derbies, <96h midweek fatigue, bogey H2H, form slumps, traps, or probation)
+  // 3) Double-Chance Protection: Strong Win/Draw prob (>=74%, >=86% if <1.16) + genuine positive EV (>0%)
   const allCashoutPlays = useMemo(() => {
     const merged = new Map();
 
@@ -45,82 +40,19 @@ export function CashoutSection({
       if (raw.isToday && getMatchPhase(m, nowMs).phase === 'FINISHED') return;
 
       const normMarket = normalizeMarketKey(raw.marketLabel || m.pick);
+      // Strictly Double-Chance Protection (1X / X2 only — win on both win and draw)
+      if (normMarket !== '1X' && normMarket !== 'X2') return;
+
+      // Enforce the exact same strict Clean Value Shield (Exact Football.com 1X/X2 + Zero-Noise + Genuine +EV)
+      const shield = evaluateCleanValueShield(m, probationMap);
+      if (!shield.passed) return;
+
       const dedupeKey = `${m.id}::${normMarket}::${raw.isToday ? 'T' : 'M'}`;
-
-      const effectiveOdd = Number(raw.effectiveOdd ?? m.pickOdd ?? 0);
-      if (!Number.isFinite(effectiveOdd) || effectiveOdd < 1.01) return;
-
-      const modelProb = Number(raw.modelProb ?? m.modelProb ?? 0);
-      const modelProbPct =
-        raw.modelProbPct != null
-          ? Number(raw.modelProbPct)
-          : Number((modelProb * 100).toFixed(1));
-      const fairOdd = Number(
-        raw.fairOdd ?? m.fairOdd ?? (1 / Math.max(0.05, modelProb)).toFixed(2)
-      );
-      const liveEv =
-        raw.liveEv != null
-          ? Number(raw.liveEv)
-          : computeExpectedValue(modelProb, effectiveOdd);
-      const evBand = raw.evBand || classifyEvBand(liveEv);
-      const liveKelly = Number(raw.liveKelly ?? 0);
-
-      // CASHOUT Institutional Quality Floor:
-      // 0) Strictly require REAL bookmaker odds & zero H2H bogey-team dominance
-      if (m.hasRealOdds === false) return;
-      const isDcMarket = normMarket === '1X' || normMarket === 'X2';
-      if (isDcMarket && m.h2hBogeyAgainstBacked) return;
-      // Block low-odds (<1.30) bets on teams that lost >= 2 of their last 5 matches (asymmetric risk guard)
-      if (isDcMarket && effectiveOdd < 1.3 && m.recentSlumpAgainstBacked) return;
-
-      // 1) Block Fierce Local Derby 1X/X2 traps unless extreme deep value (EV >= +5% & Prob >= 88%)
-      if (isDcMarket && m.derbyGuard?.isDerby && !(liveEv >= 5.0 && modelProb >= 0.88)) return;
-
-      // 2) Require real Football.com quote OR real O/U calibration for Over 1.5 / 2H Goal plays + >= 78% prob
-      const isOver15Market = normMarket === 'Over 1.5 Goals';
-      const is2HMarket = normMarket === '2nd Half — Over 0.5 Goals';
-      const hasRealExactGoal = (isOver15Market && m.hasRealO15) || (is2HMarket && m.hasReal2H);
-      const isDerivedGoal = !isDcMarket && !hasRealExactGoal;
-      if (isDerivedGoal && !(m.quant?.hasMarketTotalOU || m.hasRealO15 || m.hasReal2H)) return;
-      if (!isDcMarket && modelProb < 0.78) return;
-
-      // 3) Require >= 74% Dixon-Coles win probability (blocks coin flips)
-      if (modelProb < 0.74) return;
-
-      // 4) Require zero structural team fails (E1/E3/E4/E8/E11/E12/E13 fatigue/E18/E20 H2H) on DC plays
-      if (isDcMarket && (m.tipSupport?.teamFails?.length ?? 0) > 0) return;
-
-      // 5) Block razor-thin EV noise (+0.09% / 0.25% stake):
-      //    - Odds >= 1.16 must have genuine EV >= +1.50% AND Stake >= 1.0%
-      //    - Short (<1.16) bankers must be ultra-high-probability (>= 88%) non-derby locks
-      if (effectiveOdd >= 1.16) {
-        if (liveEv < 1.5 || liveKelly < 1.0) return;
-      } else {
-        // Block extreme asymmetric @1.01–@1.05 traps (risking 1.00 to win 0.02 with negative EV)
-        if (effectiveOdd < 1.06 || modelProb < 0.88 || liveEv < -2.5) return;
-      }
-      const footballComPath =
-        raw.footballComPath ||
-        (normMarket === 'Over 1.5 Goals'
-          ? 'Football.com → Goals → Over/Under → Over 1.5'
-          : normMarket === '2nd Half — Over 0.5 Goals'
-          ? 'Football.com → Halves → 2nd Half Over/Under → Over 0.5'
-          : `Football.com → Main → Double Chance (${normMarket})`);
 
       const existing = merged.get(dedupeKey);
       if (existing) {
         if (!existing.sources.includes(sourceLabel)) {
           existing.sources.push(sourceLabel);
-        }
-        if (liveEv > existing.liveEv) {
-          existing.liveEv = liveEv;
-          existing.evBand = evBand;
-        }
-        if (liveKelly > existing.liveKelly) {
-          existing.liveKelly = liveKelly;
-        }
-        if (effectiveOdd > existing.effectiveOdd) {
-          existing.effectiveOdd = effectiveOdd;
         }
         return;
       }
@@ -129,54 +61,24 @@ export function CashoutSection({
         key: `cashout::${dedupeKey}`,
         match: m,
         isToday: Boolean(raw.isToday),
-        marketLabel: raw.marketLabel || normMarket,
+        marketLabel: m.pick,
         normMarket,
-        marketBadge:
-          raw.marketBadge ||
-          (normMarket === 'Over 1.5 Goals'
-            ? m.league === 'denmark2'
-              ? '★ DENMARK O1.5'
-              : 'PROFITABLE O1.5'
-            : normMarket === '2nd Half — Over 0.5 Goals'
-            ? 'PROFITABLE 2H GOAL'
-            : normMarket === '1X'
-            ? '★ PRIORITY 1X'
-            : 'VERIFIED X2'),
-        footballComPath,
-        effectiveOdd,
-        fairOdd,
-        targetOdd: Number(raw.targetOdd || fairOdd),
-        isDerivedGoal,
-        modelProb,
-        modelProbPct,
-        liveEv,
-        evBand,
-        liveKelly,
+        marketBadge: shield.marketBadge,
+        footballComPath: shield.footballComPath,
+        effectiveOdd: shield.effectiveOdd,
+        fairOdd: shield.fairOdd,
+        targetOdd: Number(raw.targetOdd || shield.fairOdd),
+        isDerivedGoal: false,
+        modelProb: shield.modelProb,
+        modelProbPct: shield.modelProbPct,
+        liveEv: shield.liveEv,
+        evBand: shield.evBand,
+        liveKelly: shield.liveKelly,
         sources: [sourceLabel],
       });
     };
 
-    // 1. Bet Now — Football.com Green-Light Execution Deck
-    for (const t of sniperTips) {
-      if (t?.isGreenLight) addPlay(t, 'Bet Now Green-Light');
-    }
-
-    // 2. Extra Winners Unlocked by Tiered EV (+2.0% to +4.99% EV)
-    for (const t of evBandDecks?.extraWinnersTiered?.qualified || []) {
-      addPlay(t, 'Extra Winners (+2–4.99% EV)');
-    }
-
-    // 3. Tiered-Only Band (+2.0% to +4.99% EV)
-    for (const t of evBandDecks?.tieredOnlyBand?.qualified || []) {
-      addPlay(t, 'Tiered-Only Band (+2–4.99% EV)');
-    }
-
-    // 4. Thin Positive EV (0.0% to +1.99% EV — Sweet Spot 1X Tiered)
-    for (const t of evBandDecks?.thinPositiveEv?.qualified || []) {
-      addPlay(t, 'Thin +EV (0–1.99%)');
-    }
-
-    // 5. Bet Now Clean Value — All Clean Value Tips Execution Deck
+    // 1. Clean Value Primary Source (strict exact Football.com 1X/X2 + Zero-Noise Shield)
     const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
     const cleanPool = [
       ...activeToday.map((m) => ({ match: m, isToday: true })),
@@ -184,81 +86,33 @@ export function CashoutSection({
     ];
     for (const { match: m, isToday } of cleanPool) {
       if (!m) continue;
-      const autoContext =
-        m.context === 'CUP_VARIANCE'
-          ? 'CUP_DEAD_RUBBER'
-          : m.steamPct < -1.5 || m.context === 'TRAP'
-          ? 'TRAP_OR_RLM'
-          : m.pickOdd < 1.16
-          ? 'SHORT_BANKER'
-          : 'COMPETITIVE';
-      const trapAudit = analyzeGlobalOdds({
-        league: m.leagueLabel,
-        match: m.match,
-        o1: Number(m.o1),
-        ox: Number(m.ox),
-        o2: Number(m.o2),
-        // Pass straight-win favorite odd (never Double-Chance openPickOdd, which caused false +40% RLM drift!)
-        openFav: Math.min(Number(m.o1), Number(m.o2)),
-        context: autoContext,
-      });
-      const isCleanTier = m.tier !== 'MARKET ALERT';
-      const isTrapRadarClean = trapAudit.verdict === 'CLEAN VALUE';
-      if (!isCleanTier && !isTrapRadarClean) continue;
-
-      const probation = evaluateProbationRequalification(m, probationMap);
-      if (probation.onProbation && !probation.cleared) continue;
-
-      const effectiveOdd = Number(m.pickOdd);
-      const modelProb = Number(m.modelProb || 0);
-      const liveEv = computeExpectedValue(modelProb, effectiveOdd);
-      const rawQk = computeQuarterKellyStake(modelProb, effectiveOdd, 1.16);
-      const liveKelly = rawQk > 0 ? rawQk : liveEv >= 0 ? 1.0 : 0;
-
-      addPlay(
-        {
-          match: m,
-          isToday,
-          marketLabel: m.pick,
-          effectiveOdd,
-          modelProb,
-          fairOdd: Number(m.fairOdd || (1 / Math.max(0.05, modelProb)).toFixed(2)),
-          liveEv,
-          evBand: classifyEvBand(liveEv),
-          liveKelly,
-        },
-        'Clean Value'
-      );
+      addPlay({ match: m, isToday, marketLabel: m.pick }, 'Clean Value');
     }
 
-    // 6. Bet Now — Sweet Spot (1.16 – 1.25)
+    // 2. Tag additional deck confirmations (only Double-Chance plays passing the exact Clean Value Shield)
+    for (const t of sniperTips) {
+      if (t?.isGreenLight) addPlay(t, 'Bet Now Green-Light');
+    }
+    for (const t of evBandDecks?.extraWinnersTiered?.qualified || []) {
+      addPlay(t, 'Extra Winners (+2–4.99% EV)');
+    }
+    for (const t of evBandDecks?.tieredOnlyBand?.qualified || []) {
+      addPlay(t, 'Tiered-Only Band (+2–4.99% EV)');
+    }
+    for (const t of evBandDecks?.thinPositiveEv?.qualified || []) {
+      addPlay(t, 'Thin +EV (0–1.99%)');
+    }
     for (const t of oddsBandDecks?.sweetSpot?.qualified || []) {
       addPlay(t, 'Sweet Spot (1.16–1.25)');
     }
-
-    // 7. Bet Now — Short (< 1.16)
     for (const t of oddsBandDecks?.short?.qualified || []) {
       addPlay(t, 'Short (<1.16)');
     }
-
-    // 8. Bet Now — Mid Value (1.26 – 1.40)
     for (const t of oddsBandDecks?.midValue?.qualified || []) {
       addPlay(t, 'Mid Value (1.26–1.40)');
     }
-
-    // 9. Bet Now — High Value (> 1.40)
     for (const t of oddsBandDecks?.highValue?.qualified || []) {
       addPlay(t, 'High Value (>1.40)');
-    }
-
-    // 10. Bet Now Over 1.5 — Profitable Odds Execution Deck
-    for (const t of over15Deck?.qualified || []) {
-      addPlay(t, 'Bet Now Over 1.5');
-    }
-
-    // 11. Bet Now 2H Goal — Profitable 2nd-Half Goal Execution Deck
-    for (const t of secondHalfGoalDeck?.qualified || []) {
-      addPlay(t, 'Bet Now 2H Goal');
     }
 
     return Array.from(merged.values()).sort((a, b) => {
@@ -317,7 +171,7 @@ export function CashoutSection({
               CASHOUT · {visiblePlays.length} TARGET{visiblePlays.length === 1 ? '' : 'S'} HIT
             </span>
             <span className="num-tabular rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
-              ALL 11 EXECUTION DECKS UNIFIED
+              CLEAN VALUE SHIELD · EXACT FOOTBALL.COM 1X/X2 ONLY
             </span>
             <span className="num-tabular rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-slate-200">
               Total Stake: {totalKellyPct}%
@@ -334,9 +188,9 @@ export function CashoutSection({
             CASHOUT — All Target-Hit Games Ready to Stake
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Automatically pulls every high-conviction target-hit game across all{' '}
-            <span className="text-emerald-300 font-bold">11 execution decks</span> — strictly enforcing the{' '}
-            <span className="text-white font-semibold">Fierce Derby Guard, Midweek &lt;96h Fatigue Shield, ≥+1.5% EV Floor (≥1.16), ≥88% Short Banker Floor, and 8-Gate Lost-Game Lock</span>.
+            Strictly enforces <span className="text-emerald-300 font-bold">Clean Value Rules</span>: exact live{' '}
+            <span className="text-white font-semibold">Football.com Double Chance (1X/X2) odds only</span> (no estimates, no @1.01–@1.05 traps) +{' '}
+            <span className="text-white font-semibold">Zero-Noise Anti-Loss Shields</span> (zero fierce derbies, &lt;96h midweek fatigue, bogey H2H, form slumps, or probation locks) + strong Win/Draw probability &amp; genuine +EV.
           </p>
         </div>
 
@@ -373,10 +227,10 @@ export function CashoutSection({
         <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5 text-center space-y-2">
           <p className="text-sm font-black text-emerald-300 flex items-center justify-center gap-2">
             <ShieldCheck className="h-4 w-4" />
-            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Games Have Hit Target Price Across the 11 Decks Yet
+            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Games Currently Pass the Strict Clean Value Football.com 1X/X2 Shield
           </p>
           <p className="text-xs text-slate-400">
-            All 11 execution decks scan live Football.com odds automatically every 30s — the moment any match hits its target price, it{' '}
+            Scanning live exact Football.com Double Chance (1X/X2) odds every 30s — the moment a zero-noise match hits genuine +EV, it{' '}
             <strong className="text-emerald-300">appears here automatically in GREEN</strong>.
           </p>
         </div>

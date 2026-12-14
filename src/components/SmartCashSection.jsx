@@ -11,7 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { evaluateSmartCashSignals, getMatchPhase } from '../engine/analyzer.js';
-import { computeExpectedValue, computeQuarterKellyStake } from '../engine/quant.js';
+import { evaluateCleanValueShield } from '../engine/sniper.js';
 
 function playSmartCashAlertChime() {
   try {
@@ -40,6 +40,7 @@ function playSmartCashAlertChime() {
 export function SmartCashSection({
   todayMatches = [],
   tomorrowMatches = [],
+  probationMap = null,
   nowMs = Date.now(),
   onInspect,
   onNotifyToast,
@@ -51,79 +52,69 @@ export function SmartCashSection({
   );
   const alertedKeysRef = useRef(new Set());
 
-  // 100% Autonomous 30s evaluation across EVERY active system game (Zero manual inputs)
+  // 100% Autonomous 30s evaluation STRICTLY enforcing Clean Value Shield:
+  // Exact Live Football.com Double Chance (1X/X2) odds only (>= @1.06) + Zero-Noise Anti-Loss Shields + Strong Win/Draw Prob & Genuine +EV
   const trackedGames = useMemo(() => {
     const activeToday = todayMatches
       .filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED')
       .map((m) => ({ m, isToday: true }));
     const activeTomorrow = tomorrowMatches.map((m) => ({ m, isToday: false }));
 
-    return [...activeToday, ...activeTomorrow]
-      .map(({ m, isToday }) => {
-        const koMs = m.kickoffUtc ? Date.parse(m.kickoffUtc) : NaN;
-        const minsToKo = !Number.isNaN(koMs) ? Math.round((koMs - nowMs) / 60000) : null;
+    const results = [];
+    for (const { m, isToday } of [...activeToday, ...activeTomorrow]) {
+      const shield = evaluateCleanValueShield(m, probationMap);
+      if (!shield.passed) continue;
 
-        const st = m.steamTelemetry || null;
-        const effLiveOdd = Number(m.pickOdd);
-        const effOpenOdd = Number(m.openPickOdd || m.pickOdd);
-        const effDropMins = st?.velocityWindowMin ?? 120;
-        const effLocked = Boolean(st?.marketLockedDetected);
+      const koMs = m.kickoffUtc ? Date.parse(m.kickoffUtc) : NaN;
+      const minsToKo = !Number.isNaN(koMs) ? Math.round((koMs - nowMs) / 60000) : null;
 
-        const sc = evaluateSmartCashSignals({
-          openOdd: effOpenOdd,
-          liveOdd: effLiveOdd,
-          dropMinutes: effDropMins,
-          velocity20mDropPct: st?.velocity20mDropPct ?? null,
-          matchName: m.match,
-          leagueId: m.league,
-          minsToKo,
-          isDoubleChance: m.pick === '1X' || m.pick === 'X2',
-          marketLocked: effLocked,
-        });
+      const st = m.steamTelemetry || null;
+      const effLiveOdd = shield.effectiveOdd;
+      const effOpenOdd = Number(m.openPickOdd || effLiveOdd);
+      const effDropMins = st?.velocityWindowMin ?? 120;
+      const effLocked = Boolean(st?.marketLockedDetected);
 
-        const modelProb = m.modelProb || 0.7;
-        const liveEv = computeExpectedValue(modelProb, effLiveOdd);
-        const blockedByTeam = (m.tipSupport?.teamFails?.length ?? 0) > 0;
-        const rawKelly =
-          sc.isCrashedBottom || blockedByTeam
-            ? 0
-            : computeQuarterKellyStake(modelProb, effLiveOdd, 1.16);
-        const smartKelly =
-          sc.isCrashedBottom || blockedByTeam || effLiveOdd < 1.16
-            ? 0
-            : rawKelly > 0
-            ? rawKelly
-            : sc.allFourMatched
-            ? 1.0
-            : 0;
+      const sc = evaluateSmartCashSignals({
+        openOdd: effOpenOdd,
+        liveOdd: effLiveOdd,
+        dropMinutes: effDropMins,
+        velocity20mDropPct: st?.velocity20mDropPct ?? null,
+        matchName: m.match,
+        leagueId: m.league,
+        minsToKo,
+        isDoubleChance: true,
+        marketLocked: effLocked,
+      });
 
-        return {
-          match: m,
-          isToday,
-          minsToKo,
-          effOpenOdd,
-          effLiveOdd,
-          effDropMins,
-          effLocked,
-          tickCount: st?.tickCount ?? 1,
-          sc,
-          liveEv,
-          smartKelly,
-          blockedByTeam,
-          footballComPath:
-            m.pick === 'Over 1.5 Goals'
-              ? 'Football.com → Goals → Over 1.5'
-              : `Football.com → Main → Double Chance (${m.pick})`,
-        };
-      })
-      .sort(
-        (a, b) =>
-          Number(b.sc.allFourMatched) - Number(a.sc.allFourMatched) ||
-          b.sc.signalsHit - a.sc.signalsHit ||
-          Number(b.isToday) - Number(a.isToday) ||
-          b.sc.effDropPct - a.sc.effDropPct
-      );
-  }, [todayMatches, tomorrowMatches, nowMs]);
+      const smartKelly = sc.isCrashedBottom ? 0 : shield.liveKelly;
+
+      results.push({
+        match: m,
+        isToday,
+        minsToKo,
+        effOpenOdd,
+        effLiveOdd,
+        effDropMins,
+        effLocked,
+        tickCount: st?.tickCount ?? 1,
+        sc,
+        modelProbPct: shield.modelProbPct,
+        liveEv: shield.liveEv,
+        smartKelly,
+        blockedByTeam: false,
+        footballComPath: shield.footballComPath,
+      });
+    }
+
+    return results.sort(
+      (a, b) =>
+        Number(b.sc.allFourMatched) - Number(a.sc.allFourMatched) ||
+        b.sc.signalsHit - a.sc.signalsHit ||
+        Number(b.isToday) - Number(a.isToday) ||
+        b.sc.effDropPct - a.sc.effDropPct ||
+        b.liveEv - a.liveEv
+    );
+  }, [todayMatches, tomorrowMatches, probationMap, nowMs]);
 
   const confirmedGames = useMemo(
     () => trackedGames.filter((g) => g.sc.allFourMatched),
@@ -193,7 +184,7 @@ export function SmartCashSection({
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
               <Radio className="h-3 w-3 animate-pulse" />
-              AUTO-TRACKING ALL {trackedGames.length} FOOTBALL.COM GAMES (30s)
+              CLEAN VALUE SHIELD · {trackedGames.length} EXACT FOOTBALL.COM 1X/X2 GAMES
             </span>
             <span className="rounded-full border border-sky-500/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
               {nearReadyCount} ARMED AT 2–3/4 SIGNALS
@@ -204,10 +195,9 @@ export function SmartCashSection({
             Smart Cash — 100% Autonomous Football.com Syndicate Steam Hub
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Zero manual inputs. Continuously scans all live odds ticks every 30 seconds for{' '}
-            <strong className="text-white">all 4 Smart Money signals simultaneously</strong> — automatically chimes, fires a{' '}
-            <span className="text-amber-300 font-semibold">Desktop Push + Toast Alert</span>, and prepares your exact{' '}
-            <span className="text-emerald-300 font-semibold">Football.com</span> Quarter-Kelly stake.
+            Strictly enforces <strong className="text-emerald-300">Clean Value Rules</strong> (exact live{' '}
+            <strong className="text-white">Football.com Double Chance 1X/X2 odds only</strong>, zero derbies, &lt;96h midweek fatigue, bogey H2H, form slumps, or @1.01–@1.05 traps, plus genuine +EV) while scanning every 30s for{' '}
+            <strong className="text-white">all 4 Smart Money signals simultaneously</strong>.
           </p>
         </div>
 
@@ -400,6 +390,9 @@ export function SmartCashSection({
                         {m.pick} @ {g.effLiveOdd.toFixed(2)}
                       </strong>{' '}
                       <span className="text-slate-500">(Open @{g.effOpenOdd.toFixed(2)})</span>
+                    </p>
+                    <p className="num-tabular text-[9.5px] font-bold text-emerald-300 mt-0.5">
+                      ✓ Exact Live Football.com Odd{m.footballComGameId ? ` · ID #${m.footballComGameId}` : ''} · Model {g.modelProbPct}% · EV +{g.liveEv}%
                     </p>
                   </div>
 
