@@ -9,6 +9,7 @@ import {
   analyzeGlobalOdds,
   evaluateProbationRequalification,
   getMatchPhase,
+  normalizeClubKey,
 } from './analyzer.js';
 import {
   classifyEvBand,
@@ -1513,5 +1514,299 @@ export function buildLegsSlipsDecks({
     legs4: buildSlip(4, valueRanked, 1.25, 'BALANCED QUARTET'),
     eligibleMatchCount: cleanValueLegs.length,
     totalScanned: pool.length,
+  };
+}
+
+/**
+ * 50 Star Engine — Daily Single Power-Odds Sniper (2.00 – 2.85):
+ * Selects AT MOST ONE (#1 highest-conviction) match per day across exact Live Football.com
+ * Straight Wins (Home/Away), Goals (Over 1.5 / 2.5 / 3.5), and Combo Win + Goals markets
+ * using exact 8x8 Dixon-Coles joint probabilities calibrated to real market O/U lines.
+ */
+export function buildFiftyStarDailyPick({
+  todayMatches = [],
+  tomorrowMatches = [],
+  nowMs = Date.now(),
+  probationMap = null,
+}) {
+  const pickBestForDay = (matches = [], isToday = true) => {
+    const bestMatches = [];
+
+    for (const m of matches) {
+      if (!m) continue;
+      if (isToday && getMatchPhase(m, nowMs).phase === 'FINISHED') continue;
+
+      // Match-level hard integrity gates
+      if (m.isFootballComExact !== true || m.hasRealOdds === false) continue;
+      if (m.context === 'CUP_VARIANCE' || m.context === 'TRAP' || m.context === 'FATIGUE') continue;
+      if (Number(m.overround ?? 109) > 107.5) continue;
+      if (m.steamForensics?.isCrashedBottom) continue;
+      if (m.engines?.find((e) => e.id === 'E17')?.vote === 'FAIL') continue;
+
+      const [homeName = '', awayName = ''] = String(m.match || '').split(/\s+vs\s+/i);
+      const homeKey = normalizeClubKey(homeName);
+      const awayKey = normalizeClubKey(awayName);
+      const homeOnProbation = Boolean(probationMap instanceof Map && homeKey && probationMap.has(homeKey));
+      const awayOnProbation = Boolean(probationMap instanceof Map && awayKey && probationMap.has(awayKey));
+
+      const gp = m.quant?.goalCalibratedProbs || {};
+      const goalTotalXg = Number(m.quant?.goalTotalXg || m.quant?.totalXg || 0);
+      const lambdaH = Number(m.quant?.lambdaH || 0);
+      const lambdaA = Number(m.quant?.lambdaA || 0);
+      const o1Num = Number(m.o1 || 0);
+      const o2Num = Number(m.o2 || 0);
+
+      const candidates = [
+        {
+          type: 'HOME',
+          side: 'HOME',
+          goalLine: null,
+          marketLabel: 'Home Win (1)',
+          categoryBadge: 'POWER HOME WIN',
+          odd: Number(m.o1),
+          prob: m.quant?.probs?.home,
+          footballComPath: 'Football.com → Main → 1X2 → Home (1)',
+        },
+        {
+          type: 'AWAY',
+          side: 'AWAY',
+          goalLine: null,
+          marketLabel: 'Away Win (2)',
+          categoryBadge: 'POWER AWAY WIN',
+          odd: Number(m.o2),
+          prob: m.quant?.probs?.away,
+          footballComPath: 'Football.com → Main → 1X2 → Away (2)',
+        },
+        {
+          type: 'O15',
+          side: 'GOALS',
+          goalLine: 1.5,
+          marketLabel: 'Over 1.5 Goals',
+          categoryBadge: 'POWER OVER 1.5',
+          odd: m.hasRealO15 ? Number(m.o15) : null,
+          prob: gp.over15,
+          footballComPath: 'Football.com → Goals → Over/Under → Over 1.5',
+        },
+        {
+          type: 'O25',
+          side: 'GOALS',
+          goalLine: 2.5,
+          marketLabel: 'Over 2.5 Goals',
+          categoryBadge: 'POWER OVER 2.5',
+          odd: Number(m.o25 || m.marketOverOdd),
+          prob: gp.over25,
+          footballComPath: 'Football.com → Goals → Over/Under → Over 2.5',
+        },
+        {
+          type: 'O35',
+          side: 'GOALS',
+          goalLine: 3.5,
+          marketLabel: 'Over 3.5 Goals',
+          categoryBadge: 'POWER OVER 3.5',
+          odd: Number(m.o35),
+          prob: gp.over35,
+          footballComPath: 'Football.com → Goals → Over/Under → Over 3.5',
+        },
+        {
+          type: 'HOME_O15',
+          side: 'HOME',
+          goalLine: 1.5,
+          marketLabel: 'Home Win & Over 1.5 Goals',
+          categoryBadge: 'HOME WIN + O1.5',
+          odd: Number(m.oHomeO15),
+          prob: gp.homeO15,
+          footballComPath: 'Football.com → Main/Combos → 1X2 & O/U 1.5 → Home & Over 1.5',
+        },
+        {
+          type: 'HOME_O25',
+          side: 'HOME',
+          goalLine: 2.5,
+          marketLabel: 'Home Win & Over 2.5 Goals',
+          categoryBadge: 'HOME WIN + O2.5',
+          odd: Number(m.oHomeO25),
+          prob: gp.homeO25,
+          footballComPath: 'Football.com → Main/Combos → 1X2 & O/U 2.5 → Home & Over 2.5',
+        },
+        {
+          type: 'HOME_O35',
+          side: 'HOME',
+          goalLine: 3.5,
+          marketLabel: 'Home Win & Over 3.5 Goals',
+          categoryBadge: 'HOME WIN + O3.5',
+          odd: Number(m.oHomeO35),
+          prob: gp.homeO35,
+          footballComPath: 'Football.com → Main/Combos → 1X2 & O/U 3.5 → Home & Over 3.5',
+        },
+        {
+          type: 'AWAY_O15',
+          side: 'AWAY',
+          goalLine: 1.5,
+          marketLabel: 'Away Win & Over 1.5 Goals',
+          categoryBadge: 'AWAY WIN + O1.5',
+          odd: Number(m.oAwayO15),
+          prob: gp.awayO15,
+          footballComPath: 'Football.com → Main/Combos → 1X2 & O/U 1.5 → Away & Over 1.5',
+        },
+        {
+          type: 'AWAY_O25',
+          side: 'AWAY',
+          goalLine: 2.5,
+          marketLabel: 'Away Win & Over 2.5 Goals',
+          categoryBadge: 'AWAY WIN + O2.5',
+          odd: Number(m.oAwayO25),
+          prob: gp.awayO25,
+          footballComPath: 'Football.com → Main/Combos → 1X2 & O/U 2.5 → Away & Over 2.5',
+        },
+        {
+          type: 'AWAY_O35',
+          side: 'AWAY',
+          goalLine: 3.5,
+          marketLabel: 'Away Win & Over 3.5 Goals',
+          categoryBadge: 'AWAY WIN + O3.5',
+          odd: Number(m.oAwayO35),
+          prob: gp.awayO35,
+          footballComPath: 'Football.com → Main/Combos → 1X2 & O/U 3.5 → Away & Over 3.5',
+        },
+      ];
+
+      const validForMatch = [];
+
+      for (const cand of candidates) {
+        const { odd, prob, side, goalLine } = cand;
+        if (!Number.isFinite(odd) || odd < 2.0 || odd > 2.85) continue;
+        if (!Number.isFinite(prob) || prob < Math.max(0.39, 1 / odd + 0.01)) continue;
+
+        const liveEv = computeExpectedValue(prob, odd);
+        if (liveEv < 2.0) continue;
+
+        const isHomeSide = side === 'HOME';
+        const isAwaySide = side === 'AWAY';
+
+        if (isHomeSide) {
+          if (homeOnProbation || m.derbyGuard?.isDerby) continue;
+          if (!(o1Num > 1 && o2Num > 1 && o1Num < o2Num)) continue;
+          if (lambdaH - lambdaA < 0.22) continue;
+          if (m.h2h?.bogeyAgainstHome) continue;
+          if (m.recentLossesH === null || m.recentLossesH === undefined || Number(m.recentLossesH) > 1) continue;
+          if (m.restHoursHome != null && Number(m.restHoursHome) < 72) continue;
+          if (m.homeLeagueLossRate != null && Number(m.homeLeagueLossRate) >= 0.35) continue;
+        }
+
+        if (isAwaySide) {
+          if (awayOnProbation || m.derbyGuard?.isDerby) continue;
+          if (!(o1Num > 1 && o2Num > 1 && o2Num < o1Num)) continue;
+          if (lambdaA - lambdaH < 0.22) continue;
+          if (m.h2h?.bogeyAgainstAway) continue;
+          if (m.recentLossesA === null || m.recentLossesA === undefined || Number(m.recentLossesA) > 1) continue;
+          if (m.restHoursAway != null && Number(m.restHoursAway) < 72) continue;
+          if (m.awayTravelKm != null && Number(m.awayTravelKm) > 2000) continue;
+          if (m.awayLeagueLossRate != null && Number(m.awayLeagueLossRate) >= 0.35) continue;
+        }
+
+        if (goalLine !== null) {
+          if (side === 'GOALS' && (homeOnProbation || awayOnProbation)) continue;
+          if (m.quant?.hasMarketTotalOU !== true) continue;
+          if (goalLine === 1.5 && goalTotalXg < 2.25) continue;
+          if (goalLine === 2.5 && goalTotalXg < 2.55) continue;
+          if (goalLine === 3.5 && goalTotalXg < 3.05) continue;
+        }
+
+        const xgEdge = isHomeSide
+          ? lambdaH - lambdaA
+          : isAwaySide
+          ? lambdaA - lambdaH
+          : Math.max(0, goalTotalXg - 2.35);
+        const unbeatenL5Bonus =
+          (isHomeSide && Number(m.recentLossesH) === 0) || (isAwaySide && Number(m.recentLossesA) === 0)
+            ? 4.0
+            : 0;
+        const oppLosses = isHomeSide
+          ? Number(m.recentLossesA ?? 0)
+          : isAwaySide
+          ? Number(m.recentLossesH ?? 0)
+          : 0;
+        const oppCollapseBonus = oppLosses >= 2 ? 3.5 : 0;
+        const realStandingsBonus = m.quant?.hasRealGoalRates ? 3.5 : 0;
+        const primeZoneBonus = odd >= 2.0 && odd <= 2.6 ? 3.0 : 1.0;
+
+        const powerScore = Number(
+          (
+            prob * 45 +
+            Math.min(14, liveEv) * 2.1 +
+            xgEdge * 7.5 +
+            unbeatenL5Bonus +
+            oppCollapseBonus +
+            realStandingsBonus +
+            primeZoneBonus
+          ).toFixed(2)
+        );
+        const starRating = Math.min(
+          50,
+          Math.max(
+            45,
+            Math.round(43 + Math.min(7, liveEv * 0.6 + xgEdge * 2.2 + (unbeatenL5Bonus > 0 ? 1.5 : 0)))
+          )
+        );
+
+        const rawQk = computeQuarterKellyStake(prob, odd, 2.0);
+        const recommendedStakePct = Number(Math.min(1.5, Math.max(0.75, rawQk || 0.75)).toFixed(2));
+        const fairOdd = Number((1 / Math.max(0.05, prob)).toFixed(2));
+
+        const reasons = ['Exact Live Football.com Quote'];
+        if (unbeatenL5Bonus > 0) reasons.push('Unbeaten Last 5 (0 Losses)');
+        else if (isHomeSide || isAwaySide) reasons.push('Strong Last-5 Form (≤1 Loss)');
+        if (oppLosses >= 2) reasons.push(`Opponent Lost ${oppLosses}/5 Recent`);
+        if (realStandingsBonus > 0) reasons.push('Real Standings xG Edge');
+        reasons.push('Zero Cup / Derby / Probation');
+
+        validForMatch.push({
+          key: `50star::${m.id}::${cand.type}`,
+          match: m,
+          isToday,
+          type: cand.type,
+          side,
+          goalLine,
+          marketLabel: cand.marketLabel,
+          categoryBadge: cand.categoryBadge,
+          footballComPath: cand.footballComPath,
+          effectiveOdd: odd,
+          fairOdd,
+          modelProb: prob,
+          modelProbPct: Number((prob * 100).toFixed(1)),
+          liveEv,
+          evBand: classifyEvBand(liveEv),
+          recommendedStakePct,
+          powerScore,
+          starRating,
+          xgEdge: Number(xgEdge.toFixed(2)),
+          goalTotalXg: Number(goalTotalXg.toFixed(2)),
+          reasons,
+        });
+      }
+
+      if (validForMatch.length > 0) {
+        validForMatch.sort((a, b) => b.powerScore - a.powerScore || b.liveEv - a.liveEv);
+        bestMatches.push(validForMatch[0]);
+      }
+    }
+
+    bestMatches.sort(
+      (a, b) => b.powerScore - a.powerScore || b.liveEv - a.liveEv || b.modelProb - a.modelProb
+    );
+
+    return {
+      topPick: bestMatches[0] || null,
+      candidatesCount: bestMatches.length,
+    };
+  };
+
+  const todayRes = pickBestForDay(todayMatches, true);
+  const tmrwRes = pickBestForDay(tomorrowMatches, false);
+
+  return {
+    todayPick: todayRes.topPick,
+    tomorrowPick: tmrwRes.topPick,
+    todayCandidatesCount: todayRes.candidatesCount,
+    tomorrowCandidatesCount: tmrwRes.candidatesCount,
   };
 }

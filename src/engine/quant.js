@@ -50,7 +50,14 @@ function evaluateMatrix(lambdaH, lambdaA, rho) {
   let pOver05 = 0;
   let pOver15 = 0;
   let pOver25 = 0;
+  let pOver35 = 0;
   let pBtts = 0;
+  let pHomeO15 = 0;
+  let pHomeO25 = 0;
+  let pHomeO35 = 0;
+  let pAwayO15 = 0;
+  let pAwayO25 = 0;
+  let pAwayO35 = 0;
   const scores = [];
 
   for (let h = 0; h <= 7; h++) {
@@ -66,16 +73,44 @@ function evaluateMatrix(lambdaH, lambdaA, rho) {
   for (const s of scores) {
     const np = s.p * inv;
     s.prob = np;
-    if (s.h > s.a) pHome += np;
-    else if (s.h === s.a) pDraw += np;
-    else pAway += np;
-    if (s.h + s.a >= 1) pOver05 += np;
-    if (s.h + s.a >= 2) pOver15 += np;
-    if (s.h + s.a >= 3) pOver25 += np;
+    const total = s.h + s.a;
+    if (s.h > s.a) {
+      pHome += np;
+      if (total >= 2) pHomeO15 += np;
+      if (total >= 3) pHomeO25 += np;
+      if (total >= 4) pHomeO35 += np;
+    } else if (s.h === s.a) {
+      pDraw += np;
+    } else {
+      pAway += np;
+      if (total >= 2) pAwayO15 += np;
+      if (total >= 3) pAwayO25 += np;
+      if (total >= 4) pAwayO35 += np;
+    }
+    if (total >= 1) pOver05 += np;
+    if (total >= 2) pOver15 += np;
+    if (total >= 3) pOver25 += np;
+    if (total >= 4) pOver35 += np;
     if (s.h >= 1 && s.a >= 1) pBtts += np;
   }
 
-  return { pHome, pDraw, pAway, pOver05, pOver15, pOver25, pBtts, scores };
+  return {
+    pHome,
+    pDraw,
+    pAway,
+    pOver05,
+    pOver15,
+    pOver25,
+    pOver35,
+    pBtts,
+    pHomeO15,
+    pHomeO25,
+    pHomeO35,
+    pAwayO15,
+    pAwayO25,
+    pAwayO35,
+    scores,
+  };
 }
 
 /**
@@ -365,6 +400,14 @@ export function computeDixonColesModel({
   const pX2 = Math.min(0.985, matrix.pAway + matrix.pDraw);
 
   const totalLambda = lambdaH + lambdaA;
+  const rawSum = Math.max(0.5, totalLambda);
+  const goalTotalXg = mktTotalFromOU
+    ? Number(Math.max(0.85, Math.min(5.2, mktTotalFromOU * totalGoalsAlpha)).toFixed(2))
+    : Number(rawSum.toFixed(2));
+  const goalLambdaH = Number(Math.max(0.18, goalTotalXg * (lambdaH / rawSum)).toFixed(2));
+  const goalLambdaA = Number(Math.max(0.18, goalTotalXg * (lambdaA / rawSum)).toFixed(2));
+  const goalMatrix = mktTotalFromOU ? evaluateMatrix(goalLambdaH, goalLambdaA, base.rho) : matrix;
+
   const p5mUnder05 = Math.exp(-totalLambda * (5 / 90) * 0.78);
   const p10mNoGoal = Math.exp(-totalLambda * (10 / 90) * 0.82);
   const p10mDraw = Math.min(0.96, p10mNoGoal + 0.005);
@@ -373,6 +416,9 @@ export function computeDixonColesModel({
     lambdaH,
     lambdaA,
     totalXg: Number(totalLambda.toFixed(2)),
+    goalTotalXg,
+    goalLambdaH,
+    goalLambdaA,
     marketTotalXg,
     hasMarketTotalOU: Boolean(mktTotalFromOU),
     marketBookieOdds,
@@ -388,9 +434,21 @@ export function computeDixonColesModel({
       over05: matrix.pOver05,
       over15: matrix.pOver15,
       over25: matrix.pOver25,
+      over35: matrix.pOver35,
       btts: matrix.pBtts,
       under05_5m: p5mUnder05,
       draw_10m: p10mDraw,
+    },
+    goalCalibratedProbs: {
+      over15: goalMatrix.pOver15,
+      over25: goalMatrix.pOver25,
+      over35: goalMatrix.pOver35,
+      homeO15: goalMatrix.pHomeO15,
+      homeO25: goalMatrix.pHomeO25,
+      homeO35: goalMatrix.pHomeO35,
+      awayO15: goalMatrix.pAwayO15,
+      awayO25: goalMatrix.pAwayO25,
+      awayO35: goalMatrix.pAwayO35,
     },
     fairOdds: {
       home: Number((1 / Math.max(0.01, matrix.pHome)).toFixed(2)),

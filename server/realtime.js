@@ -19,7 +19,10 @@ const SYSTEM_ESPN_SLUGS = [
   { slug: 'ita.coppa_italia', defaultLeague: 'verified', label: 'Verified Targets · Coppa Italia' },
 ];
 
-const STANDINGS_SLUGS = ['ger.1', 'ita.1', 'eng.1', 'esp.1', 'fra.1', 'arg.1', 'rsa.1', 'gha.1'];
+const STANDINGS_SLUGS = [
+  'ger.1', 'ita.1', 'eng.1', 'esp.1', 'fra.1', 'arg.1', 'rsa.1', 'gha.1',
+  'eng.2', 'eng.3', 'ned.1', 'por.1', 'jpn.1', 'sco.1', 'tur.1', 'bel.1', 'gre.1',
+];
 
 const VERIFIED_TARGET_PATTERNS = [
   'manchester city', 'barcelona', 'real madrid', 'liverpool', 'arsenal',
@@ -818,6 +821,10 @@ function parseFootballComTournaments(tournaments = []) {
       const m10 = markets.find((m) => String(m.id) === '10');
       const m18_15 = markets.find((m) => String(m.id) === '18' && m.specifier === 'total=1.5');
       const m18_25 = markets.find((m) => String(m.id) === '18' && m.specifier === 'total=2.5');
+      const m18_35 = markets.find((m) => String(m.id) === '18' && m.specifier === 'total=3.5');
+      const m37_15 = markets.find((m) => String(m.id) === '37' && m.specifier === 'total=1.5');
+      const m37_25 = markets.find((m) => String(m.id) === '37' && m.specifier === 'total=2.5');
+      const m37_35 = markets.find((m) => String(m.id) === '37' && m.specifier === 'total=3.5');
       const m90_05 = markets.find((m) => String(m.id) === '90' && m.specifier === 'total=0.5');
 
       const getOdd = (market, pred) => {
@@ -834,6 +841,13 @@ function parseFootballComTournaments(tournaments = []) {
       const o15 = getOdd(m18_15, (o) => /over/i.test(String(o?.desc || '')));
       const o25Over = getOdd(m18_25, (o) => /over/i.test(String(o?.desc || '')));
       const o25Under = getOdd(m18_25, (o) => /under/i.test(String(o?.desc || '')));
+      const o35 = getOdd(m18_35, (o) => /over/i.test(String(o?.desc || '')));
+      const oHomeO15 = getOdd(m37_15, (o) => /home\s*&\s*over/i.test(String(o?.desc || '')));
+      const oAwayO15 = getOdd(m37_15, (o) => /away\s*&\s*over/i.test(String(o?.desc || '')));
+      const oHomeO25 = getOdd(m37_25, (o) => /home\s*&\s*over/i.test(String(o?.desc || '')));
+      const oAwayO25 = getOdd(m37_25, (o) => /away\s*&\s*over/i.test(String(o?.desc || '')));
+      const oHomeO35 = getOdd(m37_35, (o) => /home\s*&\s*over/i.test(String(o?.desc || '')));
+      const oAwayO35 = getOdd(m37_35, (o) => /away\s*&\s*over/i.test(String(o?.desc || '')));
       const o2h = getOdd(m90_05, (o) => /over/i.test(String(o?.desc || '')));
 
       if (!o1 && !o1x && !o15) continue;
@@ -852,6 +866,14 @@ function parseFootballComTournaments(tournaments = []) {
         o1x,
         ox2,
         o15,
+        o25: o25Over,
+        o35,
+        oHomeO15,
+        oAwayO15,
+        oHomeO25,
+        oAwayO25,
+        oHomeO35,
+        oAwayO35,
         o2h,
         marketTotalLine: o25Over && o25Under ? 2.5 : null,
         marketOverOdd: o25Over,
@@ -868,10 +890,10 @@ async function fetchFootballComLiveOdds() {
   }
 
   const urls = [
-    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,90&timeline=48&pageSize=100&pageNum=1',
-    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,90&timeline=48&pageSize=100&pageNum=2',
-    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,90&timeline=48&pageSize=100&pageNum=3',
-    'https://www.football.com/api/gh/factsCenter/liveOrPrematchEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,90&pageSize=100&pageNum=1',
+    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,37,90&timeline=48&pageSize=100&pageNum=1',
+    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,37,90&timeline=48&pageSize=100&pageNum=2',
+    'https://www.football.com/api/gh/factsCenter/pcUpcomingEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,37,90&timeline=48&pageSize=100&pageNum=3',
+    'https://www.football.com/api/gh/factsCenter/liveOrPrematchEvents?sportId=sr%3Asport%3A1&marketId=1,10,18,37,90&pageSize=100&pageNum=1',
   ];
 
   const results = await Promise.allSettled(
@@ -937,6 +959,14 @@ function overlayFootballComOdds(fixtures = [], fbEvents = []) {
       o1x: fb.o1x ?? m.o1x,
       ox2: fb.ox2 ?? m.ox2,
       o15: fb.o15 ?? m.o15,
+      o25: fb.o25 ?? m.o25,
+      o35: fb.o35 ?? m.o35,
+      oHomeO15: fb.oHomeO15 ?? m.oHomeO15,
+      oAwayO15: fb.oAwayO15 ?? m.oAwayO15,
+      oHomeO25: fb.oHomeO25 ?? m.oHomeO25,
+      oAwayO25: fb.oAwayO25 ?? m.oAwayO25,
+      oHomeO35: fb.oHomeO35 ?? m.oHomeO35,
+      oAwayO35: fb.oAwayO35 ?? m.oAwayO35,
       o2h: fb.o2h ?? m.o2h,
       // Reset cross-bookmaker ESPN openPickOdd so attachSteamTelemetry tracks real Football.com opening DC odds (prevents fake -10% RLM drift)
       openPickOdd: undefined,

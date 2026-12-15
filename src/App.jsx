@@ -37,6 +37,7 @@ import { MatchCard } from './components/MatchCard.jsx';
 import { CashoutSection } from './components/CashoutSection.jsx';
 import { BetNowSection } from './components/BetNowSection.jsx';
 import { BetNowCleanValueSection } from './components/BetNowCleanValueSection.jsx';
+import { FiftyStarSection } from './components/FiftyStarSection.jsx';
 import { BetNowOddsBandSection } from './components/BetNowOddsBandSection.jsx';
 import { EvBandExecutionSection } from './components/EvBandExecutionSection.jsx';
 import { BetNowOver15Section } from './components/BetNowOver15Section.jsx';
@@ -63,6 +64,7 @@ const NAV_LINKS = [
   { href: '#bet-now-dropdown-hub', label: '🟢 Bet Now (10)', highlight: true },
   { href: '#cashout-section', label: '🏆 CASHOUT', highlight: true },
   { href: '#bet-now-clean-value-section', label: '✨ Bet Now Clean Value', highlight: true },
+  { href: '#fifty-star-section', label: '⭐ 50 Star (1 Daily)', highlightAmber: true },
   { href: '#legs-slips-section', label: '🎟️ Legs Slips (2/3/4)', highlightViolet: true },
   { href: '#smart-cash-section', label: '⚡ Smart Cash', highlightAmber: true },
 ];
@@ -1534,6 +1536,15 @@ export default function App() {
           probationMap={probationMap}
           onInspect={setAuditMatch}
           onNotifyToast={showToast}
+        />
+
+        {/* 50 Star Engine — Daily Single Power-Odds Sniper (2.00 – 2.85) */}
+        <FiftyStarSection
+          todayMatches={todayMatches}
+          tomorrowMatches={tomorrowMatches}
+          probationMap={probationMap}
+          nowMs={nowMs}
+          onInspect={setAuditMatch}
         />
 
         {/* Legs Slips — 3 Separate Daily Profitable Multi-Leg Sections (Today Only: 2, 3 & 4 Legs) */}

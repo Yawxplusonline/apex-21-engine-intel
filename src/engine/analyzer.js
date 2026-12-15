@@ -575,6 +575,18 @@ export function buildAnalyzedSystemMatch(raw) {
   const ox2 = safeOdd(raw.ox2, calcX2);
   const hasRealO15 =
     Number.isFinite(Number(raw.o15)) && Number(raw.o15) > 1.005 && raw.hasRealO15 !== false;
+  const normFbOdd = (val) => {
+    const n = Number(val);
+    return Number.isFinite(n) && n > 1.005 ? Number(n.toFixed(2)) : null;
+  };
+  const o25 = normFbOdd(raw.o25 ?? raw.marketOverOdd);
+  const o35 = normFbOdd(raw.o35);
+  const oHomeO15 = normFbOdd(raw.oHomeO15);
+  const oAwayO15 = normFbOdd(raw.oAwayO15);
+  const oHomeO25 = normFbOdd(raw.oHomeO25);
+  const oAwayO25 = normFbOdd(raw.oAwayO25);
+  const oHomeO35 = normFbOdd(raw.oHomeO35);
+  const oAwayO35 = normFbOdd(raw.oAwayO35);
   const o2h = Number.isFinite(Number(raw.o2h)) && Number(raw.o2h) > 1.005 ? Number(Number(raw.o2h).toFixed(2)) : null;
   const hasReal2H = Boolean(o2h !== null && raw.hasReal2H !== false);
   const isFootballComExact = Boolean(raw.isFootballComExact);
@@ -1535,6 +1547,14 @@ export function buildAnalyzedSystemMatch(raw) {
     ox2,
     o15,
     hasRealO15,
+    o25,
+    o35,
+    oHomeO15,
+    oAwayO15,
+    oHomeO25,
+    oAwayO25,
+    oHomeO35,
+    oAwayO35,
     o2h,
     hasReal2H,
     isFootballComExact,
