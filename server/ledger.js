@@ -104,8 +104,12 @@ const EXCLUDED_DFB_IDS = new Set([
   'ver-bayern-hertha-dec01',
 ]);
 const isExcludedLedgerEntry = (item) =>
+  !item ||
   EXCLUDED_DFB_IDS.has(String(item?.id || '')) ||
-  /dfb[\s_-]*pokal/i.test(`${item?.leagueLabel || ''} ${item?.league || ''} ${item?.id || ''}`);
+  /dfb[\s_-]*pokal|\bwomen\b|femenin|femminil|lyonnes|mancunian|\bu1[789]\b|\bu2[0123]\b|youth|primavera|reserve|amateur/i.test(
+    `${item?.match || ''} ${item?.leagueLabel || ''} ${item?.league || ''} ${item?.id || ''}`
+  ) ||
+  Number(item?.stakePct ?? 0) <= 0;
 
 const isSettledStatus = (st) => st === 'WON' || st === 'LOST' || st === 'VOID';
 

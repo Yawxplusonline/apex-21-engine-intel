@@ -43,7 +43,7 @@ export function FiftyStarSection({
               50 STAR ENGINE · {activePick ? '1 DAILY LOCK READY' : '0 QUALIFIED'}
             </span>
             <span className="num-tabular rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-              1 GAME EVERYDAY ONLY · POWER ODDS 2.00 – 2.85
+              STRICT 50/50 STAR ONLY · 2.00–2.85 · EV ≥ +5.0% · ≥96h REST · ZERO RLM / DRAW TRAPS
             </span>
             <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
               HOME / AWAY WIN · OVER 1.5 / 2.5 / 3.5 · WIN + GOALS
@@ -55,8 +55,9 @@ export function FiftyStarSection({
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
             Scans all <strong className="text-white">11 high-odds exact Football.com markets</strong> (Home Win, Away Win, Over 1.5 / 2.5 / 3.5 Goals, and Win &amp; Over 1.5 / 2.5 / 3.5) with{' '}
-            <span className="text-amber-300 font-semibold">OU-calibrated 8×8 Dixon–Coles math</span> and selects{' '}
-            <strong className="text-emerald-300">at most ONE (#1 highest-conviction) game every day</strong>.
+            <span className="text-amber-300 font-semibold">OU-calibrated 8×8 Dixon–Coles math</span> — strictly requiring{' '}
+            <strong className="text-white">★ 50/50 Star certification</strong> (≥+5.0% EV cushion, ≥96h full rest, 0 structural/engine fails, zero RLM drift, zero draw traps — never 47/50 fallbacks) for{' '}
+            <strong className="text-emerald-300">at most ONE game every day</strong>.
           </p>
         </div>
 
@@ -93,10 +94,10 @@ export function FiftyStarSection({
         <div className="rounded-2xl border border-slate-800 bg-slate-950/85 p-5 text-center space-y-2">
           <p className="text-sm font-black text-amber-300 flex items-center justify-center gap-2">
             <ShieldCheck className="h-4 w-4" />
-            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Fixtures Pass All 50-Star Power Gates (2.00–2.85 · EV ≥ +2.0% · Zero Cup/Derby/Slump/Probation)
+            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Fixtures Achieve Strict 50/50 Star Certification (2.00–2.85 · EV ≥ +5.0% · ≥96h Rest · Zero RLM / Draw Traps)
           </p>
           <p className="text-xs text-slate-400">
-            50 Star refuses to force weak high-odds picks. Live Football.com odds sync automatically every 30s and surface the single #1 game immediately when every gate clears.
+            50 Star never forces 47/50 runner-ups, &lt;96h tired clubs, RLM drifters, or draw-heavy coin flips. Live Football.com odds sync automatically every 30s and show the single #1 game only when every 50/50 gate clears.
           </p>
         </div>
       ) : (

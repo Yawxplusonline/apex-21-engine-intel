@@ -237,9 +237,14 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
     'espn-401932936',
     'ver-bayern-hertha-dec01',
   ]);
+  const settledSeedIds = new Set(YESTERDAY_SETTLED_SLATE.map((x) => x.id));
   const isExcludedCompetition = (item) =>
+    !item ||
     EXCLUDED_DFB_IDS.has(String(item?.id || '')) ||
-    /dfb[\s_-]*pokal/i.test(`${item?.leagueLabel || ''} ${item?.league || ''} ${item?.id || ''}`);
+    /dfb[\s_-]*pokal|\bwomen\b|femenin|femminil|lyonnes|mancunian|\bu1[789]\b|\bu2[0123]\b|youth|primavera|reserve|amateur/i.test(
+      `${item?.match || ''} ${item?.leagueLabel || ''} ${item?.league || ''} ${item?.id || ''}`
+    ) ||
+    (!settledSeedIds.has(item?.id) && Number(item?.stakePct ?? 0) <= 0);
 
   const isSettled = (st) => st === 'WON' || st === 'LOST' || st === 'VOID';
   const mergeEntry = (item) => {
@@ -274,7 +279,9 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
     const tipOdd = prev?.odd || m.pickOdd;
     const closingOdd = phaseInfo.phase === 'UPCOMING' ? m.pickOdd : prev?.closingOdd || m.pickOdd;
     const modelProb = prev?.modelProb || m.modelProb || 0.78;
-    const stakePct = prev?.stakePct !== undefined ? prev.stakePct : m.kellyStakePct ?? 1.0;
+    const stakePct = prev?.stakePct !== undefined ? prev.stakePct : m.kellyStakePct ?? 0;
+    const isGenuineStakedTip =
+      settledSeedIds.has(m.id) || (Number(stakePct) > 0 && m.tier !== 'MARKET ALERT');
 
     if (isDone) {
       const prevVerifiedFtScore =
@@ -285,6 +292,11 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
           ? prev.score.replace(/\s*\(FT\)/i, '').trim()
           : null;
       const verifiedScore = m.finalScore || prevVerifiedFtScore;
+
+      // Never log MARKET ALERT / 0% stake rejected games into history or Probation
+      if (!isGenuineStakedTip && !prev) {
+        return verifiedScore ? { ...m, isFinished: true, finalScore: verifiedScore } : { ...m, isFinished: true };
+      }
 
       // Never fabricate a fake "1 - 0" score when live feed hasn't returned an official FT result
       if (verifiedScore) {
@@ -313,26 +325,32 @@ export function syncHistoryLedger(todayMatches, nowMs = Date.now(), remoteEntrie
         return { ...m, isFinished: true, finalScore: verifiedScore };
       }
 
-      byId.set(m.id, {
-        id: m.id,
-        date: m.date,
-        isoDate: m.isoDate,
-        time: m.time,
-        league: m.league,
-        leagueLabel: m.leagueLabel,
-        match: m.match,
-        pick: m.pick,
-        odd: tipOdd,
-        openingOdd,
-        closingOdd,
-        modelProb,
-        stakePct,
-        status: 'PENDING',
-        score: 'Awaiting FT Score',
-        source: m.federation ? m.federation.code : 'System League',
-      });
+      if (isGenuineStakedTip) {
+        byId.set(m.id, {
+          id: m.id,
+          date: m.date,
+          isoDate: m.isoDate,
+          time: m.time,
+          league: m.league,
+          leagueLabel: m.leagueLabel,
+          match: m.match,
+          pick: m.pick,
+          odd: tipOdd,
+          openingOdd,
+          closingOdd,
+          modelProb,
+          stakePct,
+          status: 'PENDING',
+          score: 'Awaiting FT Score',
+          source: m.federation ? m.federation.code : 'System League',
+        });
+      }
 
       return { ...m, isFinished: true };
+    }
+
+    if (!isGenuineStakedTip && !prev) {
+      return m;
     }
 
     byId.set(m.id, {

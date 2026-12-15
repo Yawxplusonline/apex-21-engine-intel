@@ -85,10 +85,18 @@ export function buildProbationTeamMap(history = []) {
     });
   }
 
-  // 2. Dynamically scan every LOST entry in the persistent Win/Loss Ledger
+  // 2. Dynamically scan every LOST entry in the persistent Win/Loss Ledger (never 0% stake non-tips or Women/Youth)
   if (Array.isArray(history)) {
     for (const h of history) {
       if (!h || h.status !== 'LOST' || !h.match) continue;
+      if (Number(h.stakePct ?? 0) <= 0) continue;
+      if (
+        /dfb[\s_-]*pokal|\bwomen\b|femenin|femminil|lyonnes|mancunian|\bu1[789]\b|\bu2[0123]\b|youth|primavera|reserve|amateur/i.test(
+          `${h.match || ''} ${h.leagueLabel || ''}`
+        )
+      ) {
+        continue;
+      }
       const parts = String(h.match).split(/\s+vs\s+/i);
       const home = (parts[0] || '').trim();
       const away = (parts[1] || '').trim();

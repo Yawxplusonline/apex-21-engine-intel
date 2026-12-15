@@ -309,11 +309,18 @@ export default function App() {
           Date.now(),
           data.entries || []
         );
+        const hasPollutedRemote = (data.entries || []).some(
+          (e) =>
+            Number(e?.stakePct ?? 0) <= 0 ||
+            /dfb[\s_-]*pokal|\bwomen\b|femenin|femminil|lyonnes|mancunian|\bu1[789]\b|\bu2[0123]\b|youth|primavera|reserve|amateur/i.test(
+              `${e?.match || ''} ${e?.leagueLabel || ''}`
+            )
+        );
         setHistory(mergedHist);
         fetch('/api/ledger', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ entries: mergedHist }),
+          body: JSON.stringify({ entries: mergedHist, reset: hasPollutedRemote }),
         }).catch(() => {});
       })
       .catch(() => {});

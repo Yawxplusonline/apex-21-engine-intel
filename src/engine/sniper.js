@@ -1529,6 +1529,10 @@ export function buildFiftyStarDailyPick({
   nowMs = Date.now(),
   probationMap = null,
 }) {
+  const CORE_50STAR_ENGINES = new Set([
+    'E1', 'E2', 'E3', 'E4', 'E6', 'E7', 'E8', 'E11', 'E12', 'E13', 'E14', 'E16', 'E17', 'E19', 'E20',
+  ]);
+
   const pickBestForDay = (matches = [], isToday = true) => {
     const bestMatches = [];
 
@@ -1536,25 +1540,41 @@ export function buildFiftyStarDailyPick({
       if (!m) continue;
       if (isToday && getMatchPhase(m, nowMs).phase === 'FINISHED') continue;
 
-      // Match-level hard integrity gates
+      // Gate 1: Exact Live Football.com Quote, Strict Domestic League Context & Real Verified Standings
       if (m.isFootballComExact !== true || m.hasRealOdds === false) continue;
-      if (m.context === 'CUP_VARIANCE' || m.context === 'TRAP' || m.context === 'FATIGUE') continue;
-      if (Number(m.overround ?? 109) > 107.5) continue;
-      if (m.steamForensics?.isCrashedBottom) continue;
-      if (m.engines?.find((e) => e.id === 'E17')?.vote === 'FAIL') continue;
+      if (m.context !== 'OPTIMAL') continue;
+      if (m.quant?.hasRealGoalRates !== true) continue;
+      if ((m.passCount ?? m.consensus ?? 0) < 14) continue;
 
+      // Gate 2: Zero Fundamental / Team / Structural Engine Jumps
+      if ((m.tipSupport?.teamFails?.length ?? 0) > 0) continue;
+      const engines = Array.isArray(m.engines) ? m.engines : [];
+      if (engines.some((e) => CORE_50STAR_ENGINES.has(e.id) && e.vote === 'FAIL')) continue;
+
+      // Gate 3: Sharp Vig & Zero RLM Drift (blocks @2.05 -> @2.15 drifting favorites)
+      if (Number(m.overround ?? 109) > 106.5) continue;
+      if (m.steamForensics?.isCrashedBottom) continue;
+      if (Number(m.steamPct ?? 0) < -1.0) continue;
+      if (Number(m.steamTelemetry?.sessionFavDropPct ?? 0) < -1.5) continue;
+      if (Number(m.steamTelemetry?.velocity20mDropPct ?? 0) < -1.5) continue;
+
+      // Gate 4: Probation Shield Lookup
       const [homeName = '', awayName = ''] = String(m.match || '').split(/\s+vs\s+/i);
       const homeKey = normalizeClubKey(homeName);
       const awayKey = normalizeClubKey(awayName);
       const homeOnProbation = Boolean(probationMap instanceof Map && homeKey && probationMap.has(homeKey));
       const awayOnProbation = Boolean(probationMap instanceof Map && awayKey && probationMap.has(awayKey));
+      const goalsProbationBlocked =
+        (homeOnProbation || awayOnProbation) && !evaluateProbationRequalification(m, probationMap).cleared;
 
       const gp = m.quant?.goalCalibratedProbs || {};
       const goalTotalXg = Number(m.quant?.goalTotalXg || m.quant?.totalXg || 0);
       const lambdaH = Number(m.quant?.lambdaH || 0);
       const lambdaA = Number(m.quant?.lambdaA || 0);
+      const drawProb = Number(m.quant?.probs?.draw ?? 0.35);
       const o1Num = Number(m.o1 || 0);
       const o2Num = Number(m.o2 || 0);
+      const e18Failed = m.engines?.find((e) => e.id === 'E18')?.vote === 'FAIL';
 
       const candidates = [
         {
@@ -1672,43 +1692,59 @@ export function buildFiftyStarDailyPick({
       const validForMatch = [];
 
       for (const cand of candidates) {
-        const { odd, prob, side, goalLine } = cand;
+        const { odd, prob, side, goalLine, type } = cand;
         if (!Number.isFinite(odd) || odd < 2.0 || odd > 2.85) continue;
-        if (!Number.isFinite(prob) || prob < Math.max(0.39, 1 / odd + 0.01)) continue;
+        if (!Number.isFinite(prob) || prob <= 0) continue;
 
         const liveEv = computeExpectedValue(prob, odd);
-        if (liveEv < 2.0) continue;
+
+        // Gate 5a: High-Cushion EV & True Hit-Rate Tiers (blocks <50% coin flips & thin +2.1% EV)
+        if (odd <= 2.25) {
+          if (prob < 0.5 || liveEv < 5.0) continue;
+        } else if (odd <= 2.6) {
+          if (prob < 0.46 || liveEv < 6.5) continue;
+        } else {
+          if (prob < 0.43 || liveEv < 8.0) continue;
+        }
+
+        // Gate 5b: Straight Home/Away Anti-Draw-Trap Shield
+        if ((type === 'HOME' || type === 'AWAY') && (drawProb >= 0.28 || goalTotalXg < 2.25)) {
+          continue;
+        }
 
         const isHomeSide = side === 'HOME';
         const isAwaySide = side === 'AWAY';
 
+        // Gate 5c: Home-Backed Strict Gates (>=96h rest, 0/1 L5 loss, >=+0.35 xG edge, <30% league loss rate)
         if (isHomeSide) {
-          if (homeOnProbation || m.derbyGuard?.isDerby) continue;
+          if (homeOnProbation || m.derbyGuard?.isDerby || e18Failed) continue;
           if (!(o1Num > 1 && o2Num > 1 && o1Num < o2Num)) continue;
-          if (lambdaH - lambdaA < 0.22) continue;
+          if (lambdaH - lambdaA < 0.35) continue;
           if (m.h2h?.bogeyAgainstHome) continue;
           if (m.recentLossesH === null || m.recentLossesH === undefined || Number(m.recentLossesH) > 1) continue;
-          if (m.restHoursHome != null && Number(m.restHoursHome) < 72) continue;
-          if (m.homeLeagueLossRate != null && Number(m.homeLeagueLossRate) >= 0.35) continue;
+          if (m.restHoursHome === null || m.restHoursHome === undefined || Number(m.restHoursHome) < 96) continue;
+          if (m.homeLeagueLossRate != null && Number(m.homeLeagueLossRate) >= 0.3) continue;
         }
 
+        // Gate 5d: Away-Backed Strict Gates (>=96h rest, 0/1 L5 loss, >=+0.35 xG edge, <30% league loss rate)
         if (isAwaySide) {
           if (awayOnProbation || m.derbyGuard?.isDerby) continue;
           if (!(o1Num > 1 && o2Num > 1 && o2Num < o1Num)) continue;
-          if (lambdaA - lambdaH < 0.22) continue;
+          if (lambdaA - lambdaH < 0.35) continue;
           if (m.h2h?.bogeyAgainstAway) continue;
           if (m.recentLossesA === null || m.recentLossesA === undefined || Number(m.recentLossesA) > 1) continue;
-          if (m.restHoursAway != null && Number(m.restHoursAway) < 72) continue;
+          if (m.restHoursAway === null || m.restHoursAway === undefined || Number(m.restHoursAway) < 96) continue;
           if (m.awayTravelKm != null && Number(m.awayTravelKm) > 2000) continue;
-          if (m.awayLeagueLossRate != null && Number(m.awayLeagueLossRate) >= 0.35) continue;
+          if (m.awayLeagueLossRate != null && Number(m.awayLeagueLossRate) >= 0.3) continue;
         }
 
+        // Gate 5e: Goal & Combo Goal Line Floors (calibrated to O/U market line)
         if (goalLine !== null) {
-          if (side === 'GOALS' && (homeOnProbation || awayOnProbation)) continue;
+          if (side === 'GOALS' && goalsProbationBlocked) continue;
           if (m.quant?.hasMarketTotalOU !== true) continue;
-          if (goalLine === 1.5 && goalTotalXg < 2.25) continue;
-          if (goalLine === 2.5 && goalTotalXg < 2.55) continue;
-          if (goalLine === 3.5 && goalTotalXg < 3.05) continue;
+          if (goalLine === 1.5 && goalTotalXg < 2.4) continue;
+          if (goalLine === 2.5 && goalTotalXg < 2.75) continue;
+          if (goalLine === 3.5 && goalTotalXg < 3.2) continue;
         }
 
         const xgEdge = isHomeSide
@@ -1748,16 +1784,18 @@ export function buildFiftyStarDailyPick({
           )
         );
 
+        // Gate 6: STRICT 50/50 STAR ONLY (zero 47/50 runner-up fallbacks!)
+        if (starRating < 50 || powerScore < 58.0) continue;
+
         const rawQk = computeQuarterKellyStake(prob, odd, 2.0);
         const recommendedStakePct = Number(Math.min(1.5, Math.max(0.75, rawQk || 0.75)).toFixed(2));
         const fairOdd = Number((1 / Math.max(0.05, prob)).toFixed(2));
 
-        const reasons = ['Exact Live Football.com Quote'];
+        const reasons = ['Exact Live Football.com Quote', 'Strict 50/50 Star Certified'];
         if (unbeatenL5Bonus > 0) reasons.push('Unbeaten Last 5 (0 Losses)');
         else if (isHomeSide || isAwaySide) reasons.push('Strong Last-5 Form (≤1 Loss)');
         if (oppLosses >= 2) reasons.push(`Opponent Lost ${oppLosses}/5 Recent`);
-        if (realStandingsBonus > 0) reasons.push('Real Standings xG Edge');
-        reasons.push('Zero Cup / Derby / Probation');
+        reasons.push('≥96h Rest · Zero RLM · Zero Cup/Probation');
 
         validForMatch.push({
           key: `50star::${m.id}::${cand.type}`,
@@ -1785,13 +1823,23 @@ export function buildFiftyStarDailyPick({
       }
 
       if (validForMatch.length > 0) {
-        validForMatch.sort((a, b) => b.powerScore - a.powerScore || b.liveEv - a.liveEv);
+        validForMatch.sort(
+          (a, b) =>
+            b.powerScore - a.powerScore ||
+            b.liveEv - a.liveEv ||
+            b.modelProb - a.modelProb ||
+            String(a.key).localeCompare(String(b.key))
+        );
         bestMatches.push(validForMatch[0]);
       }
     }
 
     bestMatches.sort(
-      (a, b) => b.powerScore - a.powerScore || b.liveEv - a.liveEv || b.modelProb - a.modelProb
+      (a, b) =>
+        b.powerScore - a.powerScore ||
+        b.liveEv - a.liveEv ||
+        b.modelProb - a.modelProb ||
+        String(a.match.id).localeCompare(String(b.match.id))
     );
 
     return {
