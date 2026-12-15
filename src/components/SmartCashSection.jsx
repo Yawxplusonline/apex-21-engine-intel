@@ -184,7 +184,7 @@ export function SmartCashSection({
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
               <Radio className="h-3 w-3 animate-pulse" />
-              CLEAN VALUE SHIELD · {trackedGames.length} EXACT FOOTBALL.COM 1X/X2 GAMES
+              CLEAN VALUE SHIELD · {trackedGames.length} SWEET SPOT 1.16–1.25 (EV ≥ +4.84% · 0/21 FAILS)
             </span>
             <span className="rounded-full border border-sky-500/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
               {nearReadyCount} ARMED AT 2–3/4 SIGNALS
@@ -195,8 +195,8 @@ export function SmartCashSection({
             Smart Cash — 100% Autonomous Football.com Syndicate Steam Hub
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Strictly enforces <strong className="text-emerald-300">Clean Value Rules</strong> (exact live{' '}
-            <strong className="text-white">Football.com Double Chance 1X/X2 odds only</strong>, zero derbies, &lt;96h midweek fatigue, bogey H2H, form slumps, or @1.01–@1.05 traps, plus genuine +EV) while scanning every 30s for{' '}
+            Strictly enforces <strong className="text-emerald-300">Zero-Loophole Clean Value Rules</strong> (exact live{' '}
+            <strong className="text-white">Football.com Sweet Spot 1.16–1.25 1X/X2 odds only</strong>, 0/21 Engine Fails, EV ≥ +4.84% cushion &amp; ★ 5 DECKS HIT) while scanning every 30s for{' '}
             <strong className="text-white">all 4 Smart Money signals simultaneously</strong>.
           </p>
         </div>

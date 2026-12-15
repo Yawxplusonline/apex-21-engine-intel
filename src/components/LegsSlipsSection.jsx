@@ -91,9 +91,9 @@ export function LegsSlipsSection({
             Legs Slips — Daily Profitable Multi-Leg Builder (Today Only)
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Strictly enforces <strong className="text-emerald-300">Clean Value Rules</strong> on <strong className="text-white">today&apos;s daily games only</strong> for{' '}
+            Strictly enforces <strong className="text-emerald-300">Zero-Loophole Clean Value Rules</strong> on <strong className="text-white">today&apos;s daily games only</strong> for{' '}
             <strong className="text-white">2 Legs</strong>, <strong className="text-white">3 Legs Slip — ENGINE 10 MAX MULTI</strong>, and{' '}
-            <strong className="text-white">4 Legs Slip — BALANCED QUARTET</strong> — exact live Football.com Double Chance (1X/X2) odds only (no estimates, no @1.01–@1.05 traps, zero fierce derbies, &lt;96h midweek fatigue, bogey H2H, or form slumps) with genuine +EV.
+            <strong className="text-white">4 Legs Slip — BALANCED QUARTET</strong> — exact Football.com Sweet Spot (1.16–1.25) 1X/X2 odds, 0/21 Engine Fails, EV ≥ +4.84% cushion &amp; ★ 5 DECKS HIT.
           </p>
         </div>
 
@@ -167,7 +167,7 @@ export function LegsSlipsSection({
                   <span className="inline-flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-300 shrink-0" />
                     {!slip.isComplete
-                      ? `Clean Value Shield: ${slip.legs.length} of ${slip.targetLegs} exact Football.com 1X/X2 legs currently qualify (${slip.missingCount} waiting — derbies, <96h fatigue, slumps, non-+EV & estimated odds are never padded into slips).`
+                      ? `Clean Value Shield: ${slip.legs.length} of ${slip.targetLegs} Sweet Spot (1.16–1.25 · EV ≥ +4.84% · 0/21 Fails · 5 Decks) legs qualify (${slip.missingCount} waiting — short <1.16, cups, derbies & unverified games are never padded).`
                       : `Honest Multi Math: Even with ${slip.legs.length} Clean Value 1X/X2 legs, combined hit rate is ${slip.combinedProbPct}% — keep stakes disciplined (≤${slip.maxStakeCap}%).`}
                   </span>
                   <span className="num-tabular font-black text-amber-300">

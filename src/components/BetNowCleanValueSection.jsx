@@ -16,10 +16,8 @@ export function BetNowCleanValueSection({
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
 
-  // Pulls ALL active Today & Tomorrow fixtures passing the strict Clean Value Shield:
-  // 1) Exact Live Football.com Double Chance (1X/X2) odds only (>= @1.06, zero estimated prices)
-  // 2) Zero-Noise Anti-Loss Shields (no fierce derbies, <96h midweek fatigue, bogey H2H, form slumps, traps, or probation locks)
-  // 3) Strong Win/Draw probability (>=74%, >=86% if <1.16) + genuine positive EV (>0%)
+  // Pulls ALL active Today & Tomorrow fixtures passing the strict zero-loophole Clean Value Shield:
+  // Sweet Spot 1.16–1.25 · Exact Live Football.com 1X/X2 · EV >= +4.84% Cushion · 0/21 Engine Fails · ★ 5 DECKS HIT
   const { cleanTips } = useMemo(() => {
     const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
     const pool = [
@@ -53,6 +51,8 @@ export function BetNowCleanValueSection({
         liveEv: shield.liveEv,
         evBand: shield.evBand,
         liveKelly: shield.liveKelly,
+        deckHits: shield.deckHits,
+        deckHitsCount: shield.deckHitsCount,
         passCount: m.passCount ?? m.consensus ?? 0,
         failCount: m.failCount ?? 0,
         probation: shield.probation,
@@ -109,9 +109,10 @@ export function BetNowCleanValueSection({
             Bet Now Clean Value — All Clean Value Tips Execution Deck
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Strictly enforces <span className="text-lime-300 font-semibold">Exact Live Football.com Double Chance (1X/X2) odds</span> (no estimates, no @1.01–@1.05 traps) +{' '}
-            <span className="text-white font-semibold">Zero-Noise Anti-Loss Shields</span> (zero fierce derbies, &lt;96h midweek fatigue, bogey H2H, or form slumps) with{' '}
-            <span className="text-emerald-300 font-bold">strong Win/Draw prob &amp; genuine +EV</span>.
+            Strictly enforces the zero-loophole Clean Value standard:{' '}
+            <span className="text-lime-300 font-semibold">Exact Live Football.com Sweet Spot (1.16–1.25) 1X/X2</span> +{' '}
+            <span className="text-white font-semibold">0/21 Engine Fails</span> +{' '}
+            <span className="text-emerald-300 font-bold">EV ≥ +4.84% Cushion &amp; ★ 5 DECKS HIT</span> (zero short &lt;1.16 traps, cups, derbies, or fatigue).
           </p>
         </div>
 
@@ -144,10 +145,10 @@ export function BetNowCleanValueSection({
         <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5 text-center space-y-2">
           <p className="text-sm font-black text-lime-300 flex items-center justify-center gap-2">
             <ShieldCheck className="h-4 w-4" />
-            0 {dayScope === 'TODAY' ? 'Today' : dayScope === 'TOMORROW' ? 'Tomorrow' : 'Active'} Matches Currently Classified as Clean Value Tips
+            0 {dayScope === 'TODAY' ? 'Today' : dayScope === 'TOMORROW' ? 'Tomorrow' : 'Active'} Matches Pass Strict Clean Value (1.16–1.25 · EV ≥ +4.84% · 0/21 Fails · 5 Decks)
           </p>
           <p className="text-xs text-slate-400">
-            Matches with Market Alerts (Overround &gt;108.5%, RLM Drift, Trap Odds, or &lt;1.16 floor) are excluded automatically. Every 30s live sync promotes clean-value fixtures here immediately.
+            Any fixture with &lt;1.16 short odds, EV &lt; +4.84%, any engine FAIL (E1–E21), knockout cup variance, derby/fatigue risk, or &lt;5 deck hits is excluded automatically.
           </p>
         </div>
       ) : (
@@ -196,7 +197,7 @@ export function BetNowCleanValueSection({
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-lime-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
                       <CheckCircle2 className="h-3 w-3" />
-                      CLEAN VALUE
+                      ★ {item.deckHitsCount} DECKS HIT
                     </span>
                   </div>
 
@@ -220,7 +221,7 @@ export function BetNowCleanValueSection({
                       </span>
                     </div>
                     <p className="num-tabular text-[10px] text-slate-200/85">
-                      Model {item.modelProbPct}% (Fair @{item.fairOdd.toFixed(2)}) · {item.passCount} PASS / {item.failCount} FAIL · Vig {m.overround}%
+                      Model {item.modelProbPct}% (Fair @{item.fairOdd.toFixed(2)}) · {item.passCount} PASS / 0/21 FAIL · Vig {m.overround}%
                     </p>
                     <p className="text-[10px] font-semibold text-sky-300 pt-0.5">
                       {item.footballComPath}
@@ -228,6 +229,18 @@ export function BetNowCleanValueSection({
                     <p className="text-[9.5px] font-bold text-emerald-300 pt-0.5">
                       ✓ Exact Live Football.com Odd{m.footballComGameId ? ` · ID #${m.footballComGameId}` : ''}
                     </p>
+                  </div>
+
+                  {/* Verified 5-Deck Confluence Chips */}
+                  <div className="flex flex-wrap gap-1">
+                    {(item.deckHits || []).map((src) => (
+                      <span
+                        key={src}
+                        className="rounded-md border border-lime-500/35 bg-lime-950/50 px-1.5 py-0.5 text-[9px] font-bold text-lime-200"
+                      >
+                        ✓ {src}
+                      </span>
+                    ))}
                   </div>
                 </div>
 

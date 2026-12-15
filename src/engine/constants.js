@@ -56,6 +56,18 @@ export const SEEDED_PROBATION_CLUBS = [
     reason:
       'Prior Home/Draw 1X @1.19 (Tyne–Wear Derby) failed 0–1 FT after 1H red card & penalty on short midweek turnaround. Locked for mandatory 8/8 Deep In-Depth Analysis before any next tip.',
   },
+  {
+    team: 'Juventus',
+    lastLossMatch: 'Juventus vs Monza',
+    lastLossPick: '1X',
+    lastLossOdd: 1.10,
+    lastLossEv: 0.96,
+    lastLossScore: '1 - 2 (FT)',
+    lastLossDate: '2026-12-14',
+    lossBands: ['Short (< 1.16)', 'Thin Positive EV (0.0% to +1.99% EV)'],
+    reason:
+      "Short-odd 1X @1.10/@1.11 (+0.96% thin EV) failed 1–2 FT (87' own goal) on 98h post-European turnaround vs 222h rested Monza while carrying a 33.3% (5/15) Serie A loss rate. Locked for mandatory 8/8 Deep In-Depth Analysis.",
+  },
 ];
 
 // Global Fierce Local Derby & High-Volatility Rivalry Registry (E7 Derby Guard)
@@ -472,6 +484,8 @@ export const VERIFIED_TOMORROW_SYSTEM_SLATE = [
 
 // Strictly verified historical settled ledger entries (with model probabilities & closing odds for CLV/Brier)
 export const YESTERDAY_SETTLED_SLATE = [
+  { id: 'espn-401875032', date: 'Mon, Dec 14, 2026', isoDate: '2026-12-14', time: '17:30 GMT', league: 'verified', leagueLabel: 'Verified 1X & X2 Targets · Serie A', match: 'Atalanta vs Genoa', pick: '1X', odd: 1.25, openingOdd: 1.25, closingOdd: 1.25, modelProb: 0.839, stakePct: 3.0, status: 'WON', score: '3 - 0 (FT)', source: 'FIGC · UEFA' },
+  { id: 'espn-401874783', date: 'Mon, Dec 14, 2026', isoDate: '2026-12-14', time: '19:45 GMT', league: 'verified', leagueLabel: 'Verified 1X & X2 Targets · Serie A', match: 'Juventus vs Monza', pick: '1X', odd: 1.10, openingOdd: 1.10, closingOdd: 1.11, modelProb: 0.918, stakePct: 2.4, status: 'LOST', score: '1 - 2 (FT)', source: 'FIGC · UEFA' },
   { id: 'prev-nov30-ir-tanger', date: 'Mon, Nov 30, 2026', isoDate: '2026-11-30', time: '20:00 GMT', league: 'morocco', leagueLabel: 'Morocco Botola Pro', match: 'IR Tanger vs Hassania Agadir', pick: '1X', odd: 1.24, openingOdd: 1.30, closingOdd: 1.21, modelProb: 0.83, stakePct: 2.1, status: 'WON', score: '1 - 0 (FT)', source: 'RMFF · CAF' },
   { id: 'prev-nov30-ac-milan', date: 'Mon, Nov 30, 2026', isoDate: '2026-11-30', time: '19:45 GMT', league: 'verified', leagueLabel: 'Verified 1X & X2 Targets', match: 'Cagliari vs AC Milan', pick: 'X2', odd: 1.22, openingOdd: 1.25, closingOdd: 1.19, modelProb: 0.85, stakePct: 2.3, status: 'WON', score: '0 - 1 (FT)', source: 'UEFA / FIFA' },
   { id: 'prev-nov30-atalanta', date: 'Mon, Nov 30, 2026', isoDate: '2026-11-30', time: '17:30 GMT', league: 'verified', leagueLabel: 'Verified 1X & X2 Targets', match: 'Lecce vs Atalanta', pick: 'X2', odd: 1.21, openingOdd: 1.24, closingOdd: 1.18, modelProb: 0.84, stakePct: 2.0, status: 'WON', score: '1 - 2 (FT)', source: 'UEFA / FIFA' },

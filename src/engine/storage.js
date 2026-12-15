@@ -54,6 +54,17 @@ export function mergeLiveFixtures(baseList = [], liveList = []) {
         steamTelemetry: live.steamTelemetry || prev.steamTelemetry,
         homePoints: live.homePoints ?? prev.homePoints,
         awayPoints: live.awayPoints ?? prev.awayPoints,
+        homeLeagueGp: live.homeLeagueGp ?? prev.homeLeagueGp,
+        homeLeagueLosses: live.homeLeagueLosses ?? prev.homeLeagueLosses,
+        homeLeagueLossRate: live.homeLeagueLossRate ?? prev.homeLeagueLossRate,
+        awayLeagueGp: live.awayLeagueGp ?? prev.awayLeagueGp,
+        awayLeagueLosses: live.awayLeagueLosses ?? prev.awayLeagueLosses,
+        awayLeagueLossRate: live.awayLeagueLossRate ?? prev.awayLeagueLossRate,
+        footballComTournament: live.footballComTournament || prev.footballComTournament,
+        context:
+          live.context === 'CUP_VARIANCE' || prev.context === 'CUP_VARIANCE'
+            ? 'CUP_VARIANCE'
+            : live.context || prev.context,
         homeLogo: live.homeLogo || prev.homeLogo,
         awayLogo: live.awayLogo || prev.awayLogo,
         homeForm: live.homeForm || prev.homeForm,

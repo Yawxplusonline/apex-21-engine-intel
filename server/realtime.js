@@ -173,9 +173,18 @@ async function getTeamStandingsMap() {
         const gf = statMap.F ?? statMap.pointsFor ?? 0;
         const ga = statMap.A ?? statMap.pointsAgainst ?? 0;
         const pts = statMap.P ?? statMap.points ?? 0;
+        const wins = statMap.W ?? statMap.wins ?? 0;
+        const draws = statMap.D ?? statMap.T ?? statMap.ties ?? 0;
+        const losses = statMap.L ?? statMap.losses ?? 0;
+        const rank = statMap.R ?? statMap.rank ?? null;
         if (gp > 0) {
           byTeam.set(teamKey(name), {
             gp,
+            wins,
+            draws,
+            losses,
+            rank: Number.isFinite(rank) ? rank : null,
+            leagueLossRate: Number((losses / gp).toFixed(3)),
             points: pts,
             gfPerGame: Number((gf / gp).toFixed(2)),
             gaPerGame: Number((ga / gp).toFixed(2)),
@@ -444,8 +453,6 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
   const homeName = canonicalTeamName(homeComp.team?.displayName || homeComp.team?.name);
   const awayName = canonicalTeamName(awayComp.team?.displayName || awayComp.team?.name);
 
-  if (/\b(u17|u18|u19|u20|u21|u23|women)\b/i.test(`${homeName} ${awayName}`)) return null;
-
   const leagueTagFromOdds =
     comp.odds?.[0]?.moneyline?.home?.close?.link?.tracking?.tags?.league || '';
   const leagueSlugFromLinks =
@@ -457,6 +464,16 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
   const effectiveLeagueSlug = leagueTagFromOdds || leagueSlugFromLinks || '';
   const summarySlug =
     slugInfo.slug !== 'all' ? slugInfo.slug : effectiveLeagueSlug || '';
+
+  // Reject Women's Champions League (~l:19483), FA Youth / PL2 (~l:23390), Youth, Reserve, Primavera & Amateur matches
+  if (
+    /~(l:19483|l:23390)(~|$)/.test(String(ev.uid || '')) ||
+    /\b(u17|u18|u19|u20|u21|u23|women|femenin|femminil|ladies|youth|primavera|reserve|amateur|wchampions|fawsl)\b/i.test(
+      `${homeName} ${awayName} ${slugInfo.slug || ''} ${slugInfo.label || ''} ${effectiveLeagueSlug} ${ev.name || ''} ${ev.shortName || ''} ${ev.season?.slug || ''}`
+    )
+  ) {
+    return null;
+  }
 
   // Permanently exclude DFB-Pokal (Domestic Cup — ESPN slug ger.dfb_pokal / league uid l:3954) from the entire system
   if (
@@ -529,7 +546,10 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
   const scoreStr = isFinished || isLive ? `${homeScore} - ${awayScore}` : undefined;
 
   const isCup =
-    /pokal|coppa|cup|copa|trophy/i.test(`${leagueTagFromOdds} ${detected.label}`) &&
+    (/~(l:3920|l:3951|l:3956|l:3919|l:3955)(~|$)/.test(String(ev.uid || '')) ||
+      /\b(pokal|coppa|cup|copa|beker|coupe|taca|taça|trophy|shield|intercontinental)\b/i.test(
+        `${leagueTagFromOdds} ${effectiveLeagueSlug} ${detected.label}`
+      )) &&
     detected.id === 'verified';
 
   const homeIsTarget = isTargetClub(homeName);
@@ -568,6 +588,12 @@ function parseEspnEvent(ev, slugInfo, dateInfo, standingsMap) {
     ppgA,
     homePoints: homeStanding?.points,
     awayPoints: awayStanding?.points,
+    homeLeagueGp: homeStanding?.gp ?? null,
+    homeLeagueLosses: homeStanding?.losses ?? null,
+    homeLeagueLossRate: homeStanding?.leagueLossRate ?? null,
+    awayLeagueGp: awayStanding?.gp ?? null,
+    awayLeagueLosses: awayStanding?.losses ?? null,
+    awayLeagueLossRate: awayStanding?.leagueLossRate ?? null,
     gfPerGameH: homeStanding?.gfPerGame,
     gaPerGameH: homeStanding?.gaPerGame,
     gfPerGameA: awayStanding?.gfPerGame,
@@ -775,15 +801,17 @@ function fbTeamsMatch(espnName = '', fbName = '') {
 function parseFootballComTournaments(tournaments = []) {
   const out = [];
   if (!Array.isArray(tournaments)) return out;
-  const virtualRe = /\bsrl\b|simulated|esoccer|e-football|cyber|virtual/i;
+  const excludedTourRe =
+    /\bsrl\b|simulated|esoccer|e-football|cyber|virtual|\bwomen\b|femenin|femminil|ladies|\bu1[789]\b|\bu2[0123]\b|youth|primavera|reserve|amateur/i;
 
   for (const tour of tournaments) {
+    const categoryName = String(tour?.categoryName || '');
     const tourName = String(tour?.name || '');
-    if (virtualRe.test(tourName)) continue;
+    if (excludedTourRe.test(`${categoryName} ${tourName}`)) continue;
     for (const ev of tour?.events || []) {
       const home = String(ev?.homeTeamName || '').trim();
       const away = String(ev?.awayTeamName || '').trim();
-      if (!home || !away || virtualRe.test(`${home} ${away}`)) continue;
+      if (!home || !away || excludedTourRe.test(`${home} ${away}`)) continue;
 
       const markets = Array.isArray(ev.markets) ? ev.markets : [];
       const m1 = markets.find((m) => String(m.id) === '1');
@@ -815,6 +843,7 @@ function parseFootballComTournaments(tournaments = []) {
         gameId: ev.gameId || '',
         home,
         away,
+        categoryName,
         tournament: tourName,
         koMs: Number(ev.estimateStartTime) || 0,
         o1,
@@ -874,6 +903,8 @@ async function fetchFootballComLiveOdds() {
 function overlayFootballComOdds(fixtures = [], fbEvents = []) {
   if (!Array.isArray(fbEvents) || fbEvents.length === 0) return { fixtures, matchedCount: 0 };
   let matchedCount = 0;
+  const knockoutCupRe =
+    /(\befl cup\b|\bfa cup\b|\bleague cup\b|\bcopa del rey\b|\bcoppa italia\b|\bknvb beker\b|\bcoupe de france\b|\btaca de portugal\b|\btaça de portugal\b|\bsuper\s*cup\b|\bsupercopa\b|\bsupercoppa\b|\bintercontinental cup\b|\btrophy\b|\bshield\b|\bcopa dimayor\b|\bcopa argentina\b|\bnedbank cup\b|\bcarling knockout\b|\bmtn8\b)/i;
 
   const updated = fixtures.map((m) => {
     if (!m || m.isFinished) return m;
@@ -892,6 +923,12 @@ function overlayFootballComOdds(fixtures = [], fbEvents = []) {
     if (!fb) return m;
     matchedCount += 1;
 
+    const fbTourHay = `${fb.categoryName || ''} ${fb.tournament || ''}`.trim();
+    const isKnockoutCup = m.league !== 'cafcc' && knockoutCupRe.test(fbTourHay);
+    const footballComTournament = fb.tournament
+      ? `${fb.categoryName ? `${fb.categoryName} · ` : ''}${fb.tournament}`
+      : m.footballComTournament;
+
     return {
       ...m,
       o1: fb.o1 ?? m.o1,
@@ -903,6 +940,8 @@ function overlayFootballComOdds(fixtures = [], fbEvents = []) {
       o2h: fb.o2h ?? m.o2h,
       // Reset cross-bookmaker ESPN openPickOdd so attachSteamTelemetry tracks real Football.com opening DC odds (prevents fake -10% RLM drift)
       openPickOdd: undefined,
+      context: isKnockoutCup ? 'CUP_VARIANCE' : m.context,
+      footballComTournament,
       hasRealOdds: Boolean((fb.o1 && fb.ox && fb.o2) || m.hasRealOdds),
       hasRealO15: Boolean(fb.o15),
       hasReal2H: Boolean(fb.o2h),

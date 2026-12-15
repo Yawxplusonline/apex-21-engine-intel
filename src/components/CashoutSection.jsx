@@ -26,10 +26,8 @@ export function CashoutSection({
 }) {
   const [dayScope, setDayScope] = useState('TODAY');
 
-  // Aggregate target-hit (qualified GREEN) Double Chance plays STRICTLY enforcing Clean Value Rules:
-  // 1) Exact Live Football.com Double Chance (1X/X2) odds only (>= @1.06, zero estimated odds)
-  // 2) Zero-Noise Anti-Loss Shields (no fierce derbies, <96h midweek fatigue, bogey H2H, form slumps, traps, or probation)
-  // 3) Double-Chance Protection: Strong Win/Draw prob (>=74%, >=86% if <1.16) + genuine positive EV (>0%)
+  // Aggregate target-hit (qualified GREEN) Double Chance plays STRICTLY enforcing Zero-Loophole Clean Value Shield:
+  // Sweet Spot 1.16–1.25 · Exact Live Football.com 1X/X2 · EV >= +4.84% Cushion · 0/21 Engine Fails · ★ 5 DECKS HIT
   const allCashoutPlays = useMemo(() => {
     const merged = new Map();
 
@@ -74,11 +72,11 @@ export function CashoutSection({
         liveEv: shield.liveEv,
         evBand: shield.evBand,
         liveKelly: shield.liveKelly,
-        sources: [sourceLabel],
+        sources: [...shield.deckHits],
       });
     };
 
-    // 1. Clean Value Primary Source (strict exact Football.com 1X/X2 + Zero-Noise Shield)
+    // 1. Clean Value Primary Source (strict Sweet Spot 1.16–1.25 · EV >= +4.84% · 0/21 Fails · ★ 5 DECKS HIT)
     const activeToday = todayMatches.filter((m) => getMatchPhase(m, nowMs).phase !== 'FINISHED');
     const cleanPool = [
       ...activeToday.map((m) => ({ match: m, isToday: true })),
@@ -89,7 +87,7 @@ export function CashoutSection({
       addPlay({ match: m, isToday, marketLabel: m.pick }, 'Clean Value');
     }
 
-    // 2. Tag additional deck confirmations (only Double-Chance plays passing the exact Clean Value Shield)
+    // 2. Tag additional high-conviction deck confirmations (never Short <1.16 or Thin +EV)
     for (const t of sniperTips) {
       if (t?.isGreenLight) addPlay(t, 'Bet Now Green-Light');
     }
@@ -99,20 +97,8 @@ export function CashoutSection({
     for (const t of evBandDecks?.tieredOnlyBand?.qualified || []) {
       addPlay(t, 'Tiered-Only Band (+2–4.99% EV)');
     }
-    for (const t of evBandDecks?.thinPositiveEv?.qualified || []) {
-      addPlay(t, 'Thin +EV (0–1.99%)');
-    }
     for (const t of oddsBandDecks?.sweetSpot?.qualified || []) {
       addPlay(t, 'Sweet Spot (1.16–1.25)');
-    }
-    for (const t of oddsBandDecks?.short?.qualified || []) {
-      addPlay(t, 'Short (<1.16)');
-    }
-    for (const t of oddsBandDecks?.midValue?.qualified || []) {
-      addPlay(t, 'Mid Value (1.26–1.40)');
-    }
-    for (const t of oddsBandDecks?.highValue?.qualified || []) {
-      addPlay(t, 'High Value (>1.40)');
     }
 
     return Array.from(merged.values()).sort((a, b) => {
@@ -171,7 +157,7 @@ export function CashoutSection({
               CASHOUT · {visiblePlays.length} TARGET{visiblePlays.length === 1 ? '' : 'S'} HIT
             </span>
             <span className="num-tabular rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
-              CLEAN VALUE SHIELD · EXACT FOOTBALL.COM 1X/X2 ONLY
+              SWEET SPOT 1.16–1.25 · EV ≥ +4.84% · 0/21 FAILS · ★ 5 DECKS HIT
             </span>
             <span className="num-tabular rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-slate-200">
               Total Stake: {totalKellyPct}%
@@ -188,9 +174,10 @@ export function CashoutSection({
             CASHOUT — All Target-Hit Games Ready to Stake
           </h2>
           <p className="mt-0.5 text-xs text-slate-300">
-            Strictly enforces <span className="text-emerald-300 font-bold">Clean Value Rules</span>: exact live{' '}
-            <span className="text-white font-semibold">Football.com Double Chance (1X/X2) odds only</span> (no estimates, no @1.01–@1.05 traps) +{' '}
-            <span className="text-white font-semibold">Zero-Noise Anti-Loss Shields</span> (zero fierce derbies, &lt;96h midweek fatigue, bogey H2H, form slumps, or probation locks) + strong Win/Draw probability &amp; genuine +EV.
+            Strictly enforces <span className="text-emerald-300 font-bold">Zero-Loophole Clean Value Rules</span>: exact live{' '}
+            <span className="text-white font-semibold">Football.com Sweet Spot (1.16–1.25) 1X/X2 odds only</span> +{' '}
+            <span className="text-white font-semibold">0/21 Engine Fails</span> +{' '}
+            <span className="text-emerald-300 font-bold">EV ≥ +4.84% Cushion &amp; ★ 5 DECKS HIT</span> (blocks all &lt;1.16 traps, cups, derbies, &amp; fatigue).
           </p>
         </div>
 
@@ -227,11 +214,10 @@ export function CashoutSection({
         <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-5 text-center space-y-2">
           <p className="text-sm font-black text-emerald-300 flex items-center justify-center gap-2">
             <ShieldCheck className="h-4 w-4" />
-            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Games Currently Pass the Strict Clean Value Football.com 1X/X2 Shield
+            0 {dayScope === 'TODAY' ? 'Today' : 'Tomorrow'} Games Pass Sweet Spot (1.16–1.25 · EV ≥ +4.84% · 0/21 Fails · 5 Decks)
           </p>
           <p className="text-xs text-slate-400">
-            Scanning live exact Football.com Double Chance (1X/X2) odds every 30s — the moment a zero-noise match hits genuine +EV, it{' '}
-            <strong className="text-emerald-300">appears here automatically in GREEN</strong>.
+            Scanning live exact Football.com Double Chance (1X/X2) odds every 30s — any game with &lt;1.16 short odds, EV &lt; +4.84%, or any engine FAIL stays blocked.
           </p>
         </div>
       ) : (

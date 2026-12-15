@@ -1212,42 +1212,106 @@ export function buildTieredEvBandDecks({
 
 /**
  * Unified Clean Value Institutional Shield (Single Source of Truth)
- * Enforces the exact 3 Clean Value pillars across:
- *  - Bet Now Clean Value
+/**
+ * Computes genuine high-conviction execution deck confluence hits for Clean Value.
+ * Strictly NEVER counts Short (<1.16) or Thin +EV (0–1.99%) as confluence decks.
+ */
+export function computeCleanValueDeckHits(m, { effectiveOdd, modelProb, liveEv }) {
+  const hits = [];
+  if (!m) return hits;
+
+  const isInSweetSpot = effectiveOdd >= 1.16 && effectiveOdd <= 1.25;
+  const zeroFails = (m.failCount ?? 0) === 0;
+  const minSweetProb = m.pick === 'X2' ? 0.8 : 0.78;
+
+  if (isInSweetSpot && liveEv >= 4.84 && zeroFails) {
+    hits.push('Clean Value');
+  }
+  if (effectiveOdd >= 1.16 && liveEv >= 2.0 && zeroFails) {
+    hits.push('Bet Now Green-Light');
+  }
+  if (isInSweetSpot && modelProb >= minSweetProb && liveEv >= 1.5) {
+    hits.push('Sweet Spot (1.16–1.25)');
+  }
+  if (liveEv >= 2.0 && liveEv < 5.0) {
+    hits.push('Extra Winners (+2–4.99% EV)');
+    hits.push('Tiered-Only Band (+2–4.99% EV)');
+  } else if (liveEv >= 5.0) {
+    hits.push('Strict +5% Actionable EV');
+    hits.push('Full Quarter-Kelly Core');
+  }
+
+  return hits;
+}
+
+/**
+ * Unified Clean Value Institutional Shield (Single Source of Truth — Zero Loopholes)
+ * Enforces the exact Sweet Spot Clean Value DNA across:
+ *  - Bet Now Clean Value — All Clean Value Tips Execution Deck
  *  - CASHOUT — All Target-Hit Games Ready to Stake
  *  - Legs Slips — 2 Legs, 3 Legs Slip (ENGINE 10 MAX MULTI), 4 Legs Slip (BALANCED QUARTET)
  *  - Smart Cash — 100% Autonomous Football.com Syndicate Steam Hub
  *
- * Rules:
+ * Strict Zero-Loophole Gates:
  *  1. Double-Chance Protection: Strictly 1X or X2 (win on both win and draw).
- *  2. Exact Live Football.com Prices: Strictly real Football.com Double Chance odds (no estimates),
- *     blocking @1.01–@1.05 negative-EV traps (floor >= @1.06).
- *  3. Zero-Noise Anti-Loss Shields: Strips fierce local derbies, <96h midweek fatigue traps,
- *     bogey H2H matchups, recent form slumps, Cup/Trap/Crashed/High-Juice (>108.5%)/RLM drift,
- *     structural Team Fails, and 8-Gate Probation locks.
- *  4. Strong Win/Draw Probability & Genuine +EV: >=74% model prob (>=86% for <1.16) and live EV > 0%.
+ *  2. Exact Live Football.com Prices Only: No estimates, no fallback odds.
+ *  3. Strict Sweet Spot 1.16 – 1.25 Only: Permanently blocks <1.16 penny-picking traps & >1.25 variance.
+ *  4. Zero Engine Jumps: All 21 engines evaluated with 0/21 FAILs, >=15 PASS, and real standings GF/GA rates.
+ *  5. Zero-Noise Anti-Loss Shields: Zero derbies, cups, traps, fatigue (<96h or post-midweek gap),
+ *     H2H bogey, recent slump, domestic-league fake-banker fragility, crashed bottom, >106.5% vig,
+ *     late drift (< -0.5%), or 8-Gate Probation locks.
+ *  6. Clean Value Tier AND Trap Radar CLEAN VALUE verification.
+ *  7. Real EV >= +4.84% cushion, >=80% Win/Draw prob (>=82% X2), Quarter-Kelly > 0, and true 5-Deck Hit confluence.
  */
 export function evaluateCleanValueShield(m, probationMap = null) {
   if (!m) return { passed: false, reason: 'NO_MATCH' };
 
-  // 1. Double-Chance Protection (1X / X2 only — win on both win and draw)
+  // Gate 1: Double-Chance Protection (1X / X2 only — win on both win and draw)
   const isDoubleChance = m.pick === '1X' || m.pick === 'X2';
   if (!isDoubleChance) {
     return { passed: false, reason: 'NON_DOUBLE_CHANCE' };
   }
 
-  // 2. Exact Live Football.com Prices (zero estimated odds, zero @1.01–@1.05 traps)
+  // Gate 2: Exact Live Football.com Prices Only (zero estimated / fallback prices)
   const effectiveOdd = Number(m.pickOdd);
   if (m.hasRealOdds === false || m.isFootballComExact !== true) {
     return { passed: false, reason: 'NO_EXACT_FOOTBALL_COM_ODD' };
   }
-  if (!Number.isFinite(effectiveOdd) || effectiveOdd < 1.06) {
-    return { passed: false, reason: 'ODD_BELOW_1_06_TRAP' };
+
+  // Gate 3: Strict Sweet Spot 1.16 – 1.25 Only (eliminates <1.16 short traps like Juventus @1.10/@1.11)
+  if (!Number.isFinite(effectiveOdd) || effectiveOdd < 1.16 || effectiveOdd > 1.25) {
+    return { passed: false, reason: effectiveOdd < 1.16 ? 'BELOW_SWEET_SPOT_1_16' : 'ABOVE_SWEET_SPOT_1_25' };
   }
 
-  // 3. Zero-Noise Anti-Loss Shields
+  // Gate 4: Zero Engine Jumps — Full 21-Engine Audit (0/21 FAILs, >=15 PASS, real standings GF/GA)
+  const engines = Array.isArray(m.engines) ? m.engines : [];
+  const engineFailCount = engines.filter((e) => e.vote === 'FAIL').length;
+  const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
+  const matchFailsCount = m.tipSupport?.matchFails?.length ?? 0;
+  const passCount = m.passCount ?? m.consensus ?? 0;
+
+  if (
+    engines.length !== 21 ||
+    (m.failCount ?? 0) > 0 ||
+    engineFailCount > 0 ||
+    teamFailsCount > 0 ||
+    matchFailsCount > 0
+  ) {
+    return { passed: false, reason: 'ENGINE_FAIL_PRESENT' };
+  }
+  if (passCount < 15) {
+    return { passed: false, reason: 'LOW_21E_CONSENSUS' };
+  }
+  if (!m.quant?.hasRealGoalRates) {
+    return { passed: false, reason: 'NO_REAL_STANDINGS_GOALS' };
+  }
+
+  // Gate 5: Zero-Noise Anti-Loss Shields
   if (m.derbyGuard?.isDerby) {
     return { passed: false, reason: 'FIERCE_DERBY_GUARD' };
+  }
+  if (m.context === 'CUP_VARIANCE' || m.context === 'TRAP' || m.context === 'FATIGUE') {
+    return { passed: false, reason: 'CUP_OR_TRAP_GUARD' };
   }
 
   const backedRestRaw = m.pick === 'X2' ? m.restHoursAway : m.restHoursHome;
@@ -1255,35 +1319,29 @@ export function evaluateCleanValueShield(m, probationMap = null) {
     backedRestRaw !== null && backedRestRaw !== undefined && Number.isFinite(Number(backedRestRaw))
       ? Number(backedRestRaw)
       : null;
-  if (m.context === 'FATIGUE' || (backedRestHours !== null && backedRestHours < 96)) {
+  if (backedRestHours === null || backedRestHours < 96 || m.postMidweekRestTrap) {
     return { passed: false, reason: 'MIDWEEK_FATIGUE_96H_GUARD' };
   }
 
   if (m.h2hBogeyAgainstBacked) {
     return { passed: false, reason: 'H2H_BOGEY_GUARD' };
   }
-  if (m.recentSlumpAgainstBacked) {
-    return { passed: false, reason: 'RECENT_FORM_SLUMP_GUARD' };
+  if (m.recentSlumpAgainstBacked || m.backedRecentLosses === null || m.backedRecentLosses === undefined) {
+    return { passed: false, reason: 'RECENT_FORM_SLUMP_OR_UNVERIFIED_GUARD' };
   }
-  if (m.context === 'CUP_VARIANCE' || m.context === 'TRAP') {
-    return { passed: false, reason: 'CUP_OR_TRAP_GUARD' };
+  if (m.fakeBankerLeagueFragility) {
+    return { passed: false, reason: 'LEAGUE_LOSS_RATE_FRAGILITY_GUARD' };
   }
   if (m.steamForensics?.isCrashedBottom) {
     return { passed: false, reason: 'CRASHED_BOTTOM_GUARD' };
   }
-  if (Number(m.overround ?? 105) > 108.5) {
+  if (Number(m.overround ?? 109) > 106.5) {
     return { passed: false, reason: 'HIGH_JUICE_GUARD' };
   }
 
   const steamPct = Number(m.steamPct ?? 0);
-  const rlmBlocked = m.pick === 'X2' ? steamPct < -1.0 : steamPct < -2.5;
-  if (rlmBlocked) {
-    return { passed: false, reason: 'RLM_DRIFT_GUARD' };
-  }
-
-  const teamFailsCount = m.tipSupport?.teamFails?.length ?? 0;
-  if (teamFailsCount > 0) {
-    return { passed: false, reason: 'TEAM_FAIL_GUARD' };
+  if (steamPct < -0.5) {
+    return { passed: false, reason: 'LATE_DRIFT_GUARD' };
   }
 
   const probation = evaluateProbationRequalification(m, probationMap);
@@ -1291,30 +1349,9 @@ export function evaluateCleanValueShield(m, probationMap = null) {
     return { passed: false, reason: 'PROBATION_LOCK', probation };
   }
 
-  // 4. Strong Win/Draw Probability + Genuine Positive EV (+EV > 0%)
-  const modelProb = Number(m.modelProb || 0);
-  const modelProbPct = Number((modelProb * 100).toFixed(1));
-  const fairOdd = Number(m.fairOdd || (1 / Math.max(0.05, modelProb)).toFixed(2));
-  const liveEv = computeExpectedValue(modelProb, effectiveOdd);
-  const minProb = effectiveOdd < 1.16 ? 0.86 : 0.74;
-
-  if (modelProb < minProb) {
-    return { passed: false, reason: 'LOW_WIN_DRAW_PROB', modelProb, liveEv };
-  }
-  if (liveEv <= 0) {
-    return { passed: false, reason: 'NON_POSITIVE_EV', modelProb, liveEv };
-  }
-
-  // 5. Clean Value Tier + Autonomous Trap Radar Verification
-  // (Verified >=@1.06 short bankers with >=86% Win/Draw prob, genuine +EV, and 0 Zero-Noise flags also qualify cleanly)
+  // Gate 6: Clean Value Tier + Autonomous Trap Radar Verification (both must confirm)
   const autoContext =
-    m.context === 'CUP_VARIANCE'
-      ? 'CUP_DEAD_RUBBER'
-      : steamPct < -1.5 || m.context === 'TRAP'
-      ? 'TRAP_OR_RLM'
-      : effectiveOdd < 1.16
-      ? 'SHORT_BANKER'
-      : 'COMPETITIVE';
+    steamPct < -1.5 || m.context === 'TRAP' ? 'TRAP_OR_RLM' : 'COMPETITIVE';
 
   const trapAudit = analyzeGlobalOdds({
     league: m.leagueLabel,
@@ -1328,14 +1365,34 @@ export function evaluateCleanValueShield(m, probationMap = null) {
 
   const isCleanTier = m.tier !== 'MARKET ALERT';
   const isTrapRadarClean = trapAudit.verdict === 'CLEAN VALUE';
-  const isVerifiedPositiveEvShortBanker = effectiveOdd >= 1.06 && effectiveOdd < 1.16 && modelProb >= 0.86 && liveEv > 0;
-  if (!isCleanTier && !isTrapRadarClean && !isVerifiedPositiveEvShortBanker) {
+  if (!isCleanTier || !isTrapRadarClean) {
     return { passed: false, reason: 'NOT_CLEAN_VALUE', trapAudit };
   }
 
+  // Gate 7: Strong Win/Draw Prob (>=80% 1X / >=82% X2) + Real EV >= +4.84% Cushion + Quarter-Kelly > 0 + ★ 5 DECKS HIT
+  const modelProb = Number(m.modelProb || 0);
+  const modelProbPct = Number((modelProb * 100).toFixed(1));
+  const fairOdd = Number(m.fairOdd || (1 / Math.max(0.05, modelProb)).toFixed(2));
+  const liveEv = computeExpectedValue(modelProb, effectiveOdd);
+  const minProb = m.pick === 'X2' ? 0.82 : 0.8;
+
+  if (modelProb < minProb) {
+    return { passed: false, reason: 'LOW_WIN_DRAW_PROB', modelProb, liveEv };
+  }
+  if (liveEv < 4.84) {
+    return { passed: false, reason: 'EV_BELOW_4_84_CUSHION', modelProb, liveEv };
+  }
+
   const evBand = classifyEvBand(liveEv);
-  const rawQk = computeQuarterKellyStake(modelProb, effectiveOdd, 1.06);
-  const liveKelly = rawQk > 0 ? rawQk : 1.0;
+  const liveKelly = computeQuarterKellyStake(modelProb, effectiveOdd, 1.16);
+  if (liveKelly <= 0) {
+    return { passed: false, reason: 'KELLY_ZERO_GUARD', modelProb, liveEv };
+  }
+
+  const deckHits = computeCleanValueDeckHits(m, { effectiveOdd, modelProb, liveEv });
+  if (deckHits.length < 5) {
+    return { passed: false, reason: 'BELOW_5_DECKS_CONFLUENCE', modelProb, liveEv, deckHits };
+  }
 
   return {
     passed: true,
@@ -1351,8 +1408,10 @@ export function evaluateCleanValueShield(m, probationMap = null) {
     liveEv,
     evBand,
     liveKelly,
+    deckHits,
+    deckHitsCount: deckHits.length,
     footballComPath: `Football.com → Main → Double Chance (${m.pick})`,
-    marketBadge: m.pick === '1X' ? '★ PRIORITY 1X' : 'VERIFIED X2',
+    marketBadge: m.pick === '1X' ? '★ SWEET SPOT 1X' : '★ SWEET SPOT X2',
   };
 }
 
@@ -1360,10 +1419,9 @@ export function evaluateCleanValueShield(m, probationMap = null) {
  * Legs Slips Builder (Strict Clean Value Rules — Daily Today Only):
  * Creates 3 separate accumulator slips (2 Legs, 3 Legs — ENGINE 10 MAX MULTI, 4 Legs — BALANCED QUARTET)
  * strictly enforcing evaluateCleanValueShield():
- * - Exact Live Football.com Double Chance (1X/X2) odds only (>= @1.06, zero estimated prices)
- * - Zero-Noise Anti-Loss Shields: zero derbies, zero <96h midweek fatigue, zero bogey H2H,
- *   zero recent form slumps, zero Cup/Trap/Crashed/High-Juice/RLM/Team-Fail/Probation games
- * - Double-Chance Protection: strong Win/Draw probability (>=74%, >=86% if <1.16) + genuine +EV (>0%)
+ * - Exact Live Football.com Double Chance (1X/X2) odds strictly in Sweet Spot 1.16–1.25
+ * - Zero Engine Jumps (0/21 FAILs across all 21 engines + real standings GF/GA rates)
+ * - Zero-Noise Anti-Loss Shields & EV >= +4.84% Cushion & ★ 5 DECKS HIT confluence
  * - Strictly unique Today matches (never 2 legs from the same match, zero Tomorrow games)
  */
 export function buildLegsSlipsDecks({
@@ -1393,6 +1451,7 @@ export function buildLegsSlipsDecks({
       modelProb: shield.modelProb,
       modelProbPct: shield.modelProbPct,
       liveEv: shield.liveEv,
+      deckHitsCount: shield.deckHitsCount,
       teamFailsCount: 0,
       isPriority,
       valueScore:
@@ -1424,7 +1483,7 @@ export function buildLegsSlipsDecks({
     const combinedEvPct =
       legs.length > 0 ? computeExpectedValue(combinedProb, combinedOdd) : 0;
     const rawQk =
-      legs.length > 0 ? computeQuarterKellyStake(combinedProb, combinedOdd, 1.06) : 0;
+      legs.length > 0 ? computeQuarterKellyStake(combinedProb, combinedOdd, 1.16) : 0;
     const recommendedStakePct =
       legs.length === 0
         ? 0

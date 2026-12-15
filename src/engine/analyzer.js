@@ -667,6 +667,7 @@ export function buildAnalyzedSystemMatch(raw) {
   // Fierce Local Derby & Short-Turnaround (<96h) Volatility Calibration
   const derbyGuard = detectFierceDerby(raw.match || `${homeTeam} vs ${awayTeam}`);
   const backedRestCheck = pick === 'X2' ? restHoursA : restHoursH;
+  const oppRestCheck = pick === 'X2' ? restHoursH : restHoursA;
   const shortTurnaround96h = backedRestCheck !== null && backedRestCheck < 96;
 
   if ((pick === '1X' || pick === 'X2') && derbyGuard.isDerby) {
@@ -759,13 +760,21 @@ export function buildAnalyzedSystemMatch(raw) {
     ppgA,
   });
 
+  const postMidweekRestTrap = Boolean(
+    (pick === '1X' || pick === 'X2') &&
+      backedRestCheck !== null &&
+      oppRestCheck !== null &&
+      backedRestCheck <= 102 &&
+      oppRestCheck - backedRestCheck >= 72 &&
+      (pickOdd < 1.18 || evPct < 2.5)
+  );
+
   const hasFatigueRisk =
     context === 'FATIGUE' ||
     teamIntel.e13TeamFail ||
-    (pick === '1X' && restHoursH !== null && (restHoursH < 64 || (restHoursH < 96 && (derbyGuard.isDerby || pickOdd < 1.25)))) ||
-    (pick === 'X2' &&
-      ((restHoursA !== null && (restHoursA < 64 || (restHoursA < 96 && (derbyGuard.isDerby || pickOdd < 1.25)))) ||
-        (awayTravelKm !== null && awayTravelKm > 2000)));
+    ((pick === '1X' || pick === 'X2') && backedRestCheck !== null && backedRestCheck < 96) ||
+    postMidweekRestTrap ||
+    (pick === 'X2' && awayTravelKm !== null && awayTravelKm > 2000);
 
   const severeWeather = Boolean(
     weather && (weather.precipMm >= 4.0 || weather.windKmh >= 35 || weather.elevationM >= 2000)
@@ -874,6 +883,29 @@ export function buildAnalyzedSystemMatch(raw) {
       ? Number(raw.recentLossesH)
       : null;
   const recentSlumpAgainstBacked = backedRecentLosses !== null && backedRecentLosses >= 2;
+  const backedLeagueGp =
+    pick === 'X2'
+      ? Number.isFinite(Number(raw.awayLeagueGp))
+        ? Number(raw.awayLeagueGp)
+        : null
+      : Number.isFinite(Number(raw.homeLeagueGp))
+      ? Number(raw.homeLeagueGp)
+      : null;
+  const backedLeagueLossRate =
+    pick === 'X2'
+      ? Number.isFinite(Number(raw.awayLeagueLossRate))
+        ? Number(raw.awayLeagueLossRate)
+        : null
+      : Number.isFinite(Number(raw.homeLeagueLossRate))
+      ? Number(raw.homeLeagueLossRate)
+      : null;
+  const fakeBankerLeagueFragility = Boolean(
+    (pick === '1X' || pick === 'X2') &&
+      backedLeagueGp !== null &&
+      backedLeagueGp >= 6 &&
+      backedLeagueLossRate !== null &&
+      (modelProb - (1 - backedLeagueLossRate) >= 0.22 || backedLeagueLossRate >= 0.42)
+  );
   const asymmetricRiskFail =
     !hasRealOdds ||
     ((pick === '1X' || pick === 'X2') &&
@@ -894,11 +926,11 @@ export function buildAnalyzedSystemMatch(raw) {
         : 'PASS'
       : 'NEUTRAL';
   const e19Vote = !hasRealOdds || overround > 110 ? 'FAIL' : 'PASS';
-  // Real E20: Head-to-Head Bogey-Team & Recent 5-Game Slump Audit (no dummy PASS!)
+  // Real E20: Head-to-Head Bogey-Team, Last-5 Slump & Domestic League Loss-Rate Fake-Banker Audit
   const e20Vote =
-    h2hBogeyAgainstBacked || (backedRecentLosses !== null && backedRecentLosses >= 3)
+    h2hBogeyAgainstBacked || recentSlumpAgainstBacked || fakeBankerLeagueFragility
       ? 'FAIL'
-      : h2h || backedRecentLosses !== null
+      : h2h || backedRecentLosses !== null || backedLeagueLossRate !== null
       ? 'PASS'
       : 'NEUTRAL';
   // Real E21: Asymmetric Risk-Reward & Real Bookmaker Odds Audit (no dummy PASS!)
@@ -924,11 +956,12 @@ export function buildAnalyzedSystemMatch(raw) {
 
   const spineAffectedTeam = spine?.rssHeadline ? detectHeadlineTeam(spine.rssHeadline) : backedTeam;
   const turmoilAffectedTeam = offPitch?.turmoilHeadline ? detectHeadlineTeam(offPitch.turmoilHeadline) : backedTeam;
-  const fatiguedTeam = teamIntel.e13TeamFail
-    ? backedTeam
-    : pick === 'X2' && ((restHoursA !== null && restHoursA < 64) || (awayTravelKm !== null && awayTravelKm > 2000))
-    ? awayTeam
-    : homeTeam;
+  const fatiguedTeam =
+    teamIntel.e13TeamFail || e13Vote === 'FAIL'
+      ? backedTeam
+      : pick === 'X2' && ((restHoursA !== null && restHoursA < 64) || (awayTravelKm !== null && awayTravelKm > 2000))
+      ? awayTeam
+      : homeTeam;
 
   const engines = [
     {
@@ -1109,6 +1142,10 @@ export function buildAnalyzedSystemMatch(raw) {
         e13Vote === 'FAIL'
           ? teamIntel.e13TeamFail
             ? `Against ${backedTeam}: ${teamIntel.e13Warnings[0]}`
+            : postMidweekRestTrap
+            ? `Against ${fatiguedTeam}: Post-midweek fatigue gap (${backedRestCheck}h vs ${oppRestCheck}h opponent rest on short/thin odd)`
+            : shortTurnaround96h
+            ? `Against ${fatiguedTeam}: Short turnaround (<96h rest: ${backedRestCheck}h)`
             : `Against ${fatiguedTeam}: Short rest (<64h) or >2,000km travel fatigue risk`
           : '',
       note: `Rest: Home ${restHoursH ?? 96}h vs Away ${restHoursA ?? 96}h${awayTravelKm !== null ? ` · Away Haversine Travel: ${awayTravelKm.toLocaleString()} km` : ''}${teamIntel.e13Warnings.length > 0 ? ` · ${teamIntel.e13Warnings[0]}` : ''}${hasFatigueRisk ? ' (FATIGUE FLAG)' : ''}`,
@@ -1189,13 +1226,11 @@ export function buildAnalyzedSystemMatch(raw) {
         e20Vote === 'FAIL'
           ? h2hBogeyAgainstBacked
             ? `Against ${backedTeam}: H2H Bogey-Team Alert (${h2h.summary}) — opponent dominates recent matchups`
-            : `Against ${backedTeam}: Severe recent slump (${backedRecentLosses} losses in last 5 matches)`
+            : recentSlumpAgainstBacked
+            ? `Against ${backedTeam}: Recent form slump (${backedRecentLosses} losses in last 5 matches)`
+            : `Against ${backedTeam}: Domestic League Fragility (lost ${(backedLeagueLossRate * 100).toFixed(1)}% of league games vs ${modelProbPct}% model claim)`
           : '',
-      note: h2h
-        ? `Real H2H: ${h2h.summary}${backedRecentLosses !== null ? ` · Last-5 Losses: ${backedRecentLosses}` : ''}`
-        : backedRecentLosses !== null
-        ? `Last-5 Form Losses (${backedTeam}): ${backedRecentLosses} · Awaiting H2H history`
-        : 'Awaiting live H2H & last-5 match summary',
+      note: `${h2h ? `Real H2H: ${h2h.summary}` : 'H2H pending'}${backedRecentLosses !== null ? ` · Last-5 Losses: ${backedRecentLosses}` : ''}${backedLeagueLossRate !== null ? ` · League Loss Rate: ${(backedLeagueLossRate * 100).toFixed(1)}%` : ''}`,
     },
     {
       id: 'E21',
@@ -1463,23 +1498,28 @@ export function buildAnalyzedSystemMatch(raw) {
   const evaluatedCount = passCount + failCount;
   const consensus = passCount;
 
-  // Strict Quant Tiering (NO fake TOP PICKS on negative EV or <1.16 trap odds!)
+  // Strict Quant Tiering (NO fake TOP PICKS / LEANS on <1.16 traps, engine fails, or knockout cups!)
   let tier = 'MARKET ALERT';
   if (
+    hasRealOdds &&
     pickOdd >= 1.16 &&
     overround <= 108.5 &&
     evPct >= 2.0 &&
-    failCount <= 1 &&
-    steamPct >= -2.5 &&
-    context !== 'TRAP'
+    failCount === 0 &&
+    steamPct >= -1.5 &&
+    context !== 'TRAP' &&
+    context !== 'CUP_VARIANCE'
   ) {
     tier = 'TOP PICK';
   } else if (
+    hasRealOdds &&
     pickOdd >= 1.16 &&
-    overround <= 109.5 &&
-    evPct >= 0.0 &&
-    failCount <= 2 &&
-    context !== 'TRAP'
+    overround <= 108.5 &&
+    evPct >= 0.5 &&
+    failCount <= 1 &&
+    teamFails.length === 0 &&
+    context !== 'TRAP' &&
+    context !== 'CUP_VARIANCE'
   ) {
     tier = 'LEAN';
   }
@@ -1499,11 +1539,16 @@ export function buildAnalyzedSystemMatch(raw) {
     hasReal2H,
     isFootballComExact,
     footballComGameId: raw.footballComGameId || null,
+    footballComTournament: raw.footballComTournament || null,
     hasRealOdds,
     h2h,
     h2hBogeyAgainstBacked,
     backedRecentLosses,
     recentSlumpAgainstBacked,
+    postMidweekRestTrap,
+    fakeBankerLeagueFragility,
+    backedLeagueGp,
+    backedLeagueLossRate,
     recentFormHome: raw.recentFormHome || raw.homeForm || '',
     recentFormAway: raw.recentFormAway || raw.awayForm || '',
     overround,
